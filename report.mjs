@@ -290,6 +290,7 @@ export function buildReport(rom, personal, enabled, actions, metadata) {
     }
     let listado;
     let total;
+    let objetosEvolutivos;
     const raw = actions[flag]();
     {
       if (flag === 'tm-moves') {
@@ -324,8 +325,13 @@ export function buildReport(rom, personal, enabled, actions, metadata) {
         }));
         total = raw.length;
       } else if (flag === 'shops') {
-        listado = shopLists(raw, catalog);
-        total = raw.length;
+        listado = shopLists(raw.changes, catalog);
+        total = raw.changes.length;
+        objetosEvolutivos = raw.evolutionStock.map(({ item, shop, price }) => ({
+          objeto: catalog.item(item),
+          tienda: shopNames.get(shop) ?? `Tienda #${shop}`,
+          precio: price,
+        }));
       } else if (flag === 'trainers') {
         listado = raw.map(({ id, trainerClass, slots }) => ({
           id,
@@ -344,6 +350,7 @@ export function buildReport(rom, personal, enabled, actions, metadata) {
       }
     }
     secciones[section] = { activada: true, total: total ?? listado.length, unidad, listado };
+    if (objetosEvolutivos) secciones[section].objetosEvolutivos = objetosEvolutivos;
     if (flag === 'wild' && enabled.has('catch-em-all')) {
       const slots = raw.flatMap(group => group.slots);
       secciones[section].modo = 'Atrápalos a todos';

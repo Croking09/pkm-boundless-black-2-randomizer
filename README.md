@@ -35,7 +35,7 @@ Con solo los tres argumentos obligatorios se randomizan los encuentros salvajes.
 | `--tm-compat`    | Qué MT puede aprender cada Pokémon o forma dentro de las primeras 95. Se conserva la cantidad de MT compatibles y se mantienen las MO y las MT de utilidad de campo.                                                        |
 | `--tm-moves`     | Qué movimiento enseña cada MT. Baraja 92 de las primeras 95 MT y actualiza sus descripciones e iconos. Las tres MT de utilidad de campo, las MO y las MT adicionales del hack conservan su movimiento.                      |
 | `--ground-items` | Sortea por separado las 226 ubicaciones elegibles de objetos visibles y ocultos, usando un conjunto de objetos comunes ya presentes en el suelo del hack.                                                                   |
-| `--shops`        | Cambia inventarios y precios de 16 tiendas secundarias, incluidas algunas de MT e inciensos. Los precios se ajustan a partir del valor base y quedan entre 100 y 45.000 ₽. Se preservan las tiendas de suministros básicos. |
+| `--shops`        | Cambia inventarios y precios en tiendas secundarias, incluidas las de MT e inciensos. Sustituye el correo de mostradores secundarios por consumibles y garantiza la venta de cada objeto evolutivo identificado y del Linking Cord. Se preservan las tiendas de suministros básicos. |
 
 ### Modos adicionales
 
