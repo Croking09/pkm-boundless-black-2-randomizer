@@ -202,8 +202,8 @@ export function organizeReport(report, rom, personal = archive(rom, 237948928)) 
 
   const events = sections.pokemonDeEvento;
   const zones = new Map();
-  for (const event of events.listado) {
-    const [script, metodo] = eventLocations.get(event.evento) ?? [];
+  for (const { script: giftScript, method, ...event } of events.listado) {
+    const [script, metodo] = giftScript === undefined ? eventLocations.get(event.evento) ?? [] : [giftScript, method];
     const zona = catalog.scriptArea(script) || 'Zona sin identificar';
     if (!zones.has(zona)) zones.set(zona, { zona, encuentros: [] });
     zones.get(zona).encuentros.push({ metodo, ...event });
@@ -313,8 +313,8 @@ export function buildReport(rom, personal, enabled, actions, metadata) {
         listado = wildAreas(raw, catalog);
         total = raw.reduce((sum, group) => sum + group.slots.length, 0);
       } else if (flag === 'events') {
-        listado = raw.map(({ event, original, replacement }) => ({
-          evento: event, antes: catalog.species(original), despues: catalog.species(replacement),
+        listado = raw.map(({ event, original, replacement, script, method }) => ({
+          evento: event, antes: catalog.species(original), despues: catalog.species(replacement), script, method,
         }));
       } else if (flag === 'ground-items') {
         listado = [1240, 1241].map(script => ({

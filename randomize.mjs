@@ -87,7 +87,7 @@ function randomize(input, output, seed, enabled, tolerance) {
         return { before, after, min: rom[offset + 2], max: rom[offset + 3] };
       }),
     })),
-    events: () => randomizeEvents(scripts, speciesAndForms, personal, tolerance, seed),
+    events: () => randomizeEvents(scripts, speciesAndForms, personal, tolerance, seed, build.version),
     moves: () => randomizeLearnsets(rom, seed),
     abilities: () => randomizeAbilities(personal, seed),
     'tm-compat': () => randomizeTmCompatibility(personal, seed),

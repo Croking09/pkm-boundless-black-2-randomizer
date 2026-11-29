@@ -154,10 +154,28 @@ const events = [
   ['Haxorus variocolor', 612, [[1168, 0x2c], [1168, 0x4f]]],
 ];
 
-export function randomizeEvents(scripts, candidates, personal, tolerance, seed) {
+// Direct gift commands audited in v1.0.4. Kubfu and Floette have story-specific species references.
+const extraGifts = [
+  ['Pikachu Cosplay', 1136, 25, 1, [[1136, 0x7a], [1136, 0xca], [1284, 0xe7e], [1284, 0xec8]]],
+  ['Poipole', 464, 1041, 0, [[464, 0x46f]]],
+  ['Cosmog', 792, 1052, 0, [[792, 0x6fd]]],
+  ['Manaphy (huevo)', 930, 490, 0, [[930, 0xa39]]],
+  ['Eevee de Icirrus', 1551, 133, 0, [[1551, 0xbe]]],
+  ['Dratini de Wellspring Cave', 1649, 147, 0, [[1649, 0x690]]],
+  ['Tyrogue', 1731, 236, 0, [[1731, 0x168]]],
+  ['Gible variocolor', 880, 443, 0, [[880, 0xb23]], [[880, 0xb3a]]],
+  ['Dratini variocolor', 880, 147, 0, [[880, 0xb42]], [[880, 0xb59]]],
+  ...[0, 1, 2, 3].map((form, i) =>
+    [`Deerling estacional ${i + 1}`, 664, 585, form, [[664, 0x3b5 + i * 0x2d]]]),
+  ...[7, 13, 8, 9, 10, 11, 12, 14].map((form, i) =>
+    [`Pikachu del PWT ${i + 1}`, 384, 25, form, [[384, 0x5b5 + i * 0x79]]]),
+];
+
+export function randomizeEvents(scripts, candidates, personal, tolerance, seed, version) {
   const baseForms = candidates.filter(value => value < 0x800);
-  return events.map(([event, original, fields]) => {
-    const replacement = pickSpecies(baseForms, original, personal, tolerance, [seed, event]);
+  const results = events.map(([event, original, fields]) => {
+    const pool = event === 'Eevee' ? baseForms.filter(id => personal[id][26]) : baseForms;
+    const replacement = pickSpecies(pool, original, personal, tolerance, [seed, event]);
     for (const [script, offset] of fields) {
       if (scripts[script].readUInt16LE(offset) !== original) {
         throw new Error('Operando inesperado para ' + event);
@@ -166,5 +184,31 @@ export function randomizeEvents(scripts, candidates, personal, tolerance, seed) 
     }
     return { event, original, replacement };
   });
+  if (version !== '1.0.4') return results;
+  for (const [event, script, species, form, commands, nameReferences = []] of extraGifts) {
+    const original = species | (form << 11);
+    const forcedAbility = commands.some(([file, offset]) =>
+      scripts[file].readUInt16LE(offset) === 0x10e && scripts[file].readUInt16LE(offset + 10) === 3);
+    const pool = baseForms.filter(id => id !== species && (!forcedAbility || personal[id][26]));
+    const replacement = pickSpecies(pool, original, personal, tolerance, [seed, event]);
+    if (replacement !== original) {
+      for (const [file, offset] of commands) {
+        const code = scripts[file];
+        const command = code.readUInt16LE(offset);
+        if (![0x10c, 0x10e, 0x10f, 0x122].includes(command) ||
+            code.readUInt16LE(offset + 4) !== species || code.readUInt16LE(offset + 6) !== form) {
+          throw new Error('Comando de regalo inesperado para ' + event);
+        }
+        code.writeUInt16LE(replacement, offset + 4);
+        code.writeUInt16LE(0, offset + 6);
+      }
+      for (const [file, offset] of nameReferences) {
+        if (scripts[file].readUInt16LE(offset) !== species) throw new Error('Referencia de nombre inesperada para ' + event);
+        scripts[file].writeUInt16LE(replacement, offset);
+      }
+    }
+    results.push({ event, original, replacement, script, method: event.endsWith('(huevo)') ? 'Huevo' : 'Regalo' });
+  }
+  return results;
 }
 
