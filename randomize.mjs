@@ -5,7 +5,7 @@ import { randomizeShops } from './shops.mjs';
 import { randomizeTrainers } from './trainers.mjs';
 import { randomizeStarters } from './starters.mjs';
 import { buildReport } from './report.mjs';
-import { distributeWild } from './catch-all.mjs';
+import { distributeWild, expandWildFamilies } from './catch-all.mjs';
 import { randomizeTmMoves } from './tm-moves.mjs';
 import {
   archive, cycle, pickSpecies, randomizeAbilities, randomizeEvents,
@@ -69,8 +69,10 @@ function randomize(input, output, seed, enabled, tolerance) {
   const scripts = archive(rom, 262335488);
   let replacements = new Map();
   const catchAll = enabled.has('catch-em-all');
+  const wildPool = catchAll && build.version === '1.0.4' ?
+    expandWildFamilies(rom, speciesAndForms, personal) : speciesAndForms;
   if (catchAll) {
-    replacements = distributeWild(rom, groups, speciesAndForms, personal, tolerance, seed);
+    replacements = distributeWild(rom, groups, wildPool, personal, tolerance, seed);
   } else if (enabled.has('wild')) {
     replacements = tolerance === undefined ? cycle(speciesAndForms, seed) :
       new Map(speciesAndForms.map(original => [original,
@@ -94,10 +96,10 @@ function randomize(input, output, seed, enabled, tolerance) {
     'ground-items': () => randomizeGroundItems(scripts, seed),
     shops: () => randomizeShops(rom, seed),
     trainers: () => randomizeTrainers(rom, personal, speciesAndForms, tolerance, seed,
-      enabled.has('trainers'), enabled.has('no-trainer-items'), build.trainerArchive),
+      enabled.has('trainers'), enabled.has('no-trainer-items'), build.trainerArchive, build.version),
     starters: () => randomizeStarters(rom, scripts, personal, speciesAndForms, tolerance, seed),
   }, { juego: `Boundless Black 2 v${build.version}`, semilla: seed, opciones: [...enabled],
-    toleranciaBST: tolerance ?? null, sha256Original: sourceHash });
+    toleranciaBST: tolerance ?? null, sha256Original: sourceHash }, wildPool);
   log.sha256Resultado = createHash('sha256').update(rom).digest('hex');
 
   writeFileSync(output, rom, { flag: 'wx' });

@@ -1,4 +1,30 @@
-import { bst, order } from './boundless.mjs';
+import { archive, bst, order } from './boundless.mjs';
+
+export function expandWildFamilies(rom, candidates, personal) {
+  const species = new Set(candidates.map(value => value & 0x7ff));
+  const learnsets = archive(rom, 176891904);
+  const edges = [];
+  const isPlayable = id => id > 0 && id <= 1085 && id !== 650 &&
+    personal[id]?.length === 76 && learnsets[id]?.length > 4;
+  for (const [id, record] of archive(rom, 175603200).entries()) {
+    if (!isPlayable(id)) continue;
+    for (let offset = 0; offset + 6 <= record.length; offset += 6) {
+      const target = record.readUInt16LE(offset + 4) & 0x7ff;
+      if (record.readUInt16LE(offset) && isPlayable(target)) edges.push([id, target]);
+    }
+  }
+  let previousSize;
+  do {
+    previousSize = species.size;
+    for (const [from, to] of edges) {
+      if (!species.has(from) && !species.has(to)) continue;
+      species.add(from);
+      species.add(to);
+    }
+  } while (species.size !== previousSize);
+  const observed = new Set(candidates.map(value => value & 0x7ff));
+  return [...candidates, ...[...species].filter(id => !observed.has(id))];
+}
 
 export function distributeWild(rom, groups, candidates, personal, tolerance, seed) {
   const species = packed => packed & 0x7ff;

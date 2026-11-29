@@ -51,6 +51,11 @@ export function reportCatalog(rom, personal) {
   const maps = decodeNames(text[109]);
   const trainerNames = decodeNames(text[382]);
   const trainerClasses = decodeNames(text[383]);
+  const formNames = decodeNames(text[450]);
+  const [formLinks] = archive(rom, 197569024);
+  const starts = [...new Set(Array.from({ length: pokemon.length }, (_, id) =>
+    formLinks.readUInt16LE(id * 2)).filter(Boolean))].sort((a, b) => a - b);
+  const ends = new Map(starts.map((start, i) => [start, starts[i + 1] ?? formNames.length]));
   const forms = new Map();
   for (const [id, record] of personal.entries()) {
     if (record.length !== 76 || !pokemon[id] || !/[\p{L}\p{N}]/u.test(pokemon[id])) continue;
@@ -76,7 +81,12 @@ export function reportCatalog(rom, personal) {
   const label = (names, type, id) => names[id] || `${type} #${id}`;
   const speciesName = (id, form = 0) => {
     const name = label(pokemon, 'Pokémon', id);
-    return form ? `${name} (forma ${form})` : name;
+    if (!form) return name;
+    const start = id * 2 + 2 <= formLinks.length ? formLinks.readUInt16LE(id * 2) : 0;
+    const index = start + form - 1;
+    const formName = start && index < ends.get(start) ? formNames[index] : '';
+    if (!formName || /^one form$/i.test(formName)) return `${name} (forma ${form})`;
+    return formName.includes(name) ? formName : `${name} (${formName})`;
   };
   return {
     species: packed => speciesName(packed & 0x7ff, packed >>> 11),
@@ -270,7 +280,7 @@ function shopLists(changes, catalog) {
   return [...shops.values()];
 }
 
-export function buildReport(rom, personal, enabled, actions, metadata) {
+export function buildReport(rom, personal, enabled, actions, metadata, wildPool) {
   const catalog = reportCatalog(rom, personal);
   const secciones = {};
   const fromItem = ({ item, replacement }) => ({
@@ -291,6 +301,7 @@ export function buildReport(rom, personal, enabled, actions, metadata) {
     let listado;
     let total;
     let objetosEvolutivos;
+    let instalaciones;
     const raw = actions[flag]();
     {
       if (flag === 'tm-moves') {
@@ -333,7 +344,7 @@ export function buildReport(rom, personal, enabled, actions, metadata) {
           precio: price,
         }));
       } else if (flag === 'trainers') {
-        listado = raw.map(({ id, trainerClass, slots }) => ({
+        listado = raw.trainers.map(({ id, trainerClass, slots }) => ({
           id,
           nombre: catalog.trainer(id),
           clase: catalog.trainerClass(trainerClass),
@@ -347,15 +358,31 @@ export function buildReport(rom, personal, enabled, actions, metadata) {
             ...(moves.length ? { movimientosNuevos: moves.map(catalog.move) } : {}),
           })),
         }));
+        instalaciones = raw.facilities.map(({ venue, slots }) => ({
+          nombre: venue,
+          repertorios: slots.map(({ index, original, replacement, heldItem, originalHeldItem, moves }) => ({
+            puesto: index,
+            antes: catalog.species(original),
+            despues: catalog.species(replacement),
+            ...(heldItem ? { objetoEquipado: catalog.item(heldItem) } : {}),
+            ...(originalHeldItem && !heldItem ? { objetoRetirado: catalog.item(originalHeldItem) } : {}),
+            ...(moves.length ? { movimientosNuevos: moves.map(catalog.move) } : {}),
+          })),
+        }));
       }
     }
     secciones[section] = { activada: true, total: total ?? listado.length, unidad, listado };
     if (objetosEvolutivos) secciones[section].objetosEvolutivos = objetosEvolutivos;
+    if (instalaciones?.length) secciones[section].instalaciones = instalaciones;
     if (flag === 'wild' && enabled.has('catch-em-all')) {
       const slots = raw.flatMap(group => group.slots);
+      const available = new Set(wildPool.map(value => value & 0x7ff));
+      const assigned = new Set(slots.map(slot => slot.after & 0x7ff));
       secciones[section].modo = 'Atrápalos a todos';
-      secciones[section].especiesDistintas = new Set(slots.map(slot => slot.after & 0x7ff)).size;
-      secciones[section].especiesEnElConjunto = new Set(slots.map(slot => slot.before & 0x7ff)).size;
+      secciones[section].especiesDistintas = assigned.size;
+      secciones[section].especiesEnElConjunto = available.size;
+      secciones[section].especiesSinAsignar = [...available].filter(id => !assigned.has(id))
+        .map(catalog.species).sort((a, b) => a.localeCompare(b, 'es'));
     }
   }
   return organizeReport({ juego: 'Boundless Black 2 v1.0', ...metadata, secciones }, rom, personal);

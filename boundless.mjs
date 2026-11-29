@@ -43,6 +43,7 @@ export function pickSpecies(candidates, original, personal, tolerance, seed) {
 
 export function randomizeLearnsets(rom, seed) {
   const learnsets = archive(rom, 176891904);
+  const evolutions = archive(rom, 175603200);
   const pool = new Set();
   const rows = [];
   for (const [species, moves] of learnsets.entries()) {
@@ -61,9 +62,29 @@ export function randomizeLearnsets(rom, seed) {
   }
   let count = 0;
   for (const { species, moves, offsets } of rows) {
-    const choices = order(pool, [seed, 'learnsets', species]);
-    for (const [index, offset] of offsets.entries()) moves.writeUInt16LE(choices[index], offset);
-    count += offsets.length;
+    const required = new Set();
+    const evolution = evolutions[species];
+    for (let offset = 0; offset + 6 <= evolution.length; offset += 6) {
+      if (evolution.readUInt16LE(offset) === 21 && evolution.readUInt16LE(offset + 4)) {
+        required.add(evolution.readUInt16LE(offset + 2));
+      }
+    }
+    const reserved = new Set();
+    for (const id of required) {
+      const offset = offsets.find(at => moves.readUInt16LE(at) === id && moves.readUInt16LE(at + 2) > 0);
+      if (offset !== undefined) reserved.add(offset);
+    }
+    for (const id of required) {
+      if ([...reserved].some(at => moves.readUInt16LE(at) === id)) continue;
+      const offset = offsets.find(at => !reserved.has(at) && moves.readUInt16LE(at + 2) > 0);
+      if (offset === undefined) throw new Error(`No hay puesto para el movimiento evolutivo de la ficha ${species}.`);
+      moves.writeUInt16LE(id, offset);
+      reserved.add(offset);
+    }
+    const choices = order([...pool].filter(id => !required.has(id)), [seed, 'learnsets', species]);
+    const free = offsets.filter(offset => !reserved.has(offset));
+    for (const [index, offset] of free.entries()) moves.writeUInt16LE(choices[index], offset);
+    count += free.length;
   }
   return count;
 }
@@ -156,19 +177,14 @@ const events = [
 
 // Direct gift commands audited in v1.0.4. Kubfu and Floette have story-specific species references.
 const extraGifts = [
-  ['Pikachu Cosplay', 1136, 25, 1, [[1136, 0x7a], [1136, 0xca], [1284, 0xe7e], [1284, 0xec8]]],
   ['Poipole', 464, 1041, 0, [[464, 0x46f]]],
   ['Cosmog', 792, 1052, 0, [[792, 0x6fd]]],
   ['Manaphy (huevo)', 930, 490, 0, [[930, 0xa39]]],
   ['Eevee de Icirrus', 1551, 133, 0, [[1551, 0xbe]]],
   ['Dratini de Wellspring Cave', 1649, 147, 0, [[1649, 0x690]]],
   ['Tyrogue', 1731, 236, 0, [[1731, 0x168]]],
-  ['Gible variocolor', 880, 443, 0, [[880, 0xb23]], [[880, 0xb3a]]],
-  ['Dratini variocolor', 880, 147, 0, [[880, 0xb42]], [[880, 0xb59]]],
   ...[0, 1, 2, 3].map((form, i) =>
     [`Deerling estacional ${i + 1}`, 664, 585, form, [[664, 0x3b5 + i * 0x2d]]]),
-  ...[7, 13, 8, 9, 10, 11, 12, 14].map((form, i) =>
-    [`Pikachu del PWT ${i + 1}`, 384, 25, form, [[384, 0x5b5 + i * 0x79]]]),
 ];
 
 export function randomizeEvents(scripts, candidates, personal, tolerance, seed, version) {
@@ -185,7 +201,7 @@ export function randomizeEvents(scripts, candidates, personal, tolerance, seed, 
     return { event, original, replacement };
   });
   if (version !== '1.0.4') return results;
-  for (const [event, script, species, form, commands, nameReferences = []] of extraGifts) {
+  for (const [event, script, species, form, commands] of extraGifts) {
     const original = species | (form << 11);
     const forcedAbility = commands.some(([file, offset]) =>
       scripts[file].readUInt16LE(offset) === 0x10e && scripts[file].readUInt16LE(offset + 10) === 3);
@@ -195,16 +211,12 @@ export function randomizeEvents(scripts, candidates, personal, tolerance, seed, 
       for (const [file, offset] of commands) {
         const code = scripts[file];
         const command = code.readUInt16LE(offset);
-        if (![0x10c, 0x10e, 0x10f, 0x122].includes(command) ||
+        if (![0x10c, 0x10e, 0x10f].includes(command) ||
             code.readUInt16LE(offset + 4) !== species || code.readUInt16LE(offset + 6) !== form) {
           throw new Error('Comando de regalo inesperado para ' + event);
         }
         code.writeUInt16LE(replacement, offset + 4);
         code.writeUInt16LE(0, offset + 6);
-      }
-      for (const [file, offset] of nameReferences) {
-        if (scripts[file].readUInt16LE(offset) !== species) throw new Error('Referencia de nombre inesperada para ' + event);
-        scripts[file].writeUInt16LE(replacement, offset);
       }
     }
     results.push({ event, original, replacement, script, method: event.endsWith('(huevo)') ? 'Huevo' : 'Regalo' });

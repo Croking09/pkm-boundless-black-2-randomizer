@@ -3,10 +3,13 @@ import { appendRomData, compressBlz, decompressBlz, updateHeaderCrc } from './nd
 
 const table = 576644;
 const paletteTable = 576848;
-const count = 95;
+const regularCount = 95;
+const extraTable = 723758;
+const count = 119;
 const protectedTms = new Set([28, 70, 94]);
-const itemId = tm => tm <= 92 ? 327 + tm : 525 + tm;
-const moveOffset = tm => table + (tm - 1 + (tm > 92 ? 6 : 0)) * 2;
+const itemId = tm => tm <= 92 ? 327 + tm : tm <= regularCount ? 525 + tm : 928 + tm;
+const moveOffset = tm => tm <= regularCount ? table + (tm - 1 + (tm > 92 ? 6 : 0)) * 2 :
+  extraTable + (tm - 96) * 6 + 2;
 const paletteOffset = tm => paletteTable + itemId(tm) * 4 + 2;
 
 function readArm9(rom) {
@@ -20,9 +23,19 @@ function readArm9(rom) {
   return { start, size, compressed, decoded };
 }
 
+function machineCount(decoded) {
+  if (decoded.length < extraTable + 24 * 6 || decoded.readUInt16LE(extraTable) !== itemId(96)) return regularCount;
+  for (let tm = 96; tm <= count; tm++) {
+    const offset = moveOffset(tm);
+    if (decoded.readUInt16LE(offset - 2) !== itemId(tm) || decoded[offset + 2] !== tm + 5 ||
+        decoded[offset + 3] !== tm) throw new Error('No se encontró la tabla de MT adicionales.');
+  }
+  return count;
+}
+
 export function readTmMoves(rom) {
   const { decoded } = readArm9(rom);
-  return Array.from({ length: count }, (_, i) => decoded.readUInt16LE(moveOffset(i + 1)));
+  return Array.from({ length: machineCount(decoded) }, (_, i) => decoded.readUInt16LE(moveOffset(i + 1)));
 }
 
 export function randomizeTmMoves(rom, seed) {
@@ -36,21 +49,24 @@ export function randomizeTmMoves(rom, seed) {
   }
   const descriptions = archive(rom, 72320512)[63];
   const section = descriptions.readUInt32LE(12);
-  const allTms = Array.from({ length: count }, (_, i) => i + 1);
+  const allTms = Array.from({ length: machineCount(decoded) }, (_, i) => i + 1);
   const sources = allTms.map(tm => {
     const row = section + 4 + itemId(tm) * 8;
     return {
       move: decoded.readUInt16LE(moveOffset(tm)),
-      palette: decoded.readUInt16LE(paletteOffset(tm)),
+      palette: tm <= regularCount ? decoded.readUInt16LE(paletteOffset(tm)) : null,
       description: Buffer.from(descriptions.subarray(row, row + 8)),
     };
   });
-  const replacements = cycle(allTms.filter(tm => !protectedTms.has(tm)), [seed, 'tm-moves']);
+  const replacements = [
+    ...cycle(allTms.slice(0, regularCount).filter(tm => !protectedTms.has(tm)), [seed, 'tm-moves']),
+    ...cycle(allTms.slice(regularCount), [seed, 'tm-moves-extra']),
+  ];
   const changes = [];
   for (const [tm, from] of replacements) {
     const { move, palette, description } = sources[from - 1];
     decoded.writeUInt16LE(move, moveOffset(tm));
-    decoded.writeUInt16LE(palette, paletteOffset(tm));
+    if (palette !== null) decoded.writeUInt16LE(palette, paletteOffset(tm));
     description.copy(descriptions, section + 4 + itemId(tm) * 8);
     changes.push({ tm, before: sources[tm - 1].move, after: move });
   }

@@ -1,6 +1,14 @@
 import { createHash } from 'node:crypto';
 import { archive, bst } from './boundless.mjs';
 
+const facilities = [
+  ['Metro Batalla', 204794368],
+  ['Torre Negra', 177241600],
+  ['PWT · Torneos regulares', 175697920],
+  ['PWT · Líderes', 280698880],
+  ['PWT · Campeones y maestros', 280722944],
+];
+
 function learntMoves(record, level) {
   const moves = new Set();
   for (let offset = 0; offset < record.length - 4; offset += 4) {
@@ -14,7 +22,54 @@ function learntMoves(record, level) {
   return [...moves].slice(-4);
 }
 
-export function randomizeTrainers(rom, personal, wildCandidates, tolerance, seed, replaceSpecies, removeHeldItems, trainerArchive) {
+function pickTeamMember(pool, learnsets, personal, original, level, tolerance, seed) {
+  const strength = bst(personal, original);
+  const eligible = pool.filter(candidate =>
+    candidate.id !== (original & 0x7ff) &&
+    (level >= 20 || !candidate.wonderGuard) &&
+    (tolerance === undefined || Math.abs(candidate.strength - strength) <= tolerance));
+  const random = createHash('sha256').update(JSON.stringify(seed)).digest();
+  const start = eligible.length ? random.readUInt32LE(0) % eligible.length : 0;
+  for (let index = 0; index < eligible.length; index++) {
+    const candidate = eligible[(start + index) % eligible.length].id;
+    const moves = learntMoves(learnsets[candidate], level);
+    if (moves.length) return { replacement: candidate, moves };
+  }
+  return { replacement: original, moves: [] };
+}
+
+function randomizeFacilities(rom, personal, learnsets, pool, tolerance, seed, removeHeldItems) {
+  return facilities.map(([venue, archiveOffset]) => {
+    const sets = archive(rom, archiveOffset);
+    const slots = [];
+    for (const [index, record] of sets.entries()) {
+      if (record.length !== 16) throw new Error(`Formato de repertorio inesperado en ${venue}.`);
+      const packed = record.readUInt16LE(0);
+      if (!packed) continue;
+      const species = packed & 0x7ff;
+      const form = (packed >>> 11) || record.readUInt16LE(14);
+      if (!personal[species] || form >= personal[species][32]) {
+        throw new Error(`Especie o forma inesperada en ${venue} #${index}.`);
+      }
+      const original = species | (form << 11);
+      // Facility levels are assigned by the tournament, rather than by this record.
+      const { replacement, moves } = pickTeamMember(pool, learnsets, personal, original, 50,
+        tolerance, [seed, 'facility', venue, index]);
+      if (replacement !== original) {
+        record.writeUInt16LE(replacement, 0);
+        record.writeUInt16LE(0, 14);
+        for (let move = 0; move < 4; move++) record.writeUInt16LE(moves[move] ?? 0, 2 + move * 2);
+      }
+      const originalHeldItem = record.readUInt16LE(12);
+      const heldItem = removeHeldItems ? 0 : originalHeldItem;
+      if (removeHeldItems && originalHeldItem) record.writeUInt16LE(0, 12);
+      slots.push({ index, original, replacement, heldItem, originalHeldItem, moves });
+    }
+    return { venue, slots };
+  });
+}
+
+export function randomizeTrainers(rom, personal, wildCandidates, tolerance, seed, replaceSpecies, removeHeldItems, trainerArchive, version) {
   const trainers = archive(rom, trainerArchive);
   const teams = archive(rom, 237811712);
   const learnsets = archive(rom, 176891904);
@@ -40,23 +95,8 @@ export function randomizeTrainers(rom, personal, wildCandidates, tolerance, seed
       const species = team.readUInt16LE(offset + 4);
       const form = team.readUInt16LE(offset + 6);
       const original = species | (form << 11);
-      const strength = bst(personal, original);
-      const eligible = pool.filter(candidate =>
-        candidate.id !== species &&
-        (level >= 20 || !candidate.wonderGuard) &&
-        (tolerance === undefined || Math.abs(candidate.strength - strength) <= tolerance));
-      const random = createHash('sha256').update(JSON.stringify([seed, 'trainers', id, slot])).digest();
-      const start = eligible.length ? random.readUInt32LE(0) % eligible.length : 0;
-      let replacement = original;
-      let moves = [];
-      for (let index = 0; index < eligible.length; index++) {
-        const candidate = eligible[(start + index) % eligible.length].id;
-        moves = learntMoves(learnsets[candidate], level);
-        if (moves.length) {
-          replacement = candidate;
-          break;
-        }
-      }
+      const { replacement, moves } = pickTeamMember(pool, learnsets, personal, original, level,
+        tolerance, [seed, 'trainers', id, slot]);
 
       if (replacement !== original) {
         team.writeUInt16LE(replacement, offset + 4);
@@ -77,5 +117,6 @@ export function randomizeTrainers(rom, personal, wildCandidates, tolerance, seed
     }
     changes.push({ id, trainerClass: header[1], slots });
   }
-  return changes;
+  return { trainers: changes, facilities: version === '1.0.4' ?
+    randomizeFacilities(rom, personal, learnsets, pool, tolerance, seed, removeHeldItems) : [] };
 }
