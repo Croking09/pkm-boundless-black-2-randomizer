@@ -1,3 +1,114 @@
+export class NitroRom {
+  constructor(buffer) {
+    this.buffer = buffer;
+    const names = buffer.readUInt32LE(0x40);
+    const namesSize = buffer.readUInt32LE(0x44);
+    const fat = buffer.readUInt32LE(0x48);
+    const fatSize = buffer.readUInt32LE(0x4c);
+    if (namesSize < 8 || names + namesSize > buffer.length ||
+        fat + fatSize > buffer.length || fatSize % 8) {
+      throw new Error('Tablas NitroFS inválidas.');
+    }
+    this.names = buffer.subarray(names, names + namesSize);
+    this.fat = buffer.subarray(fat, fat + fatSize);
+  }
+
+  fileEntry(id) {
+    const offset = id * 8;
+    if (offset + 8 > this.fat.length) throw new Error(`Archivo NitroFS inválido: ${id}.`);
+    return this.fat.subarray(offset, offset + 8);
+  }
+
+  fileById(id) {
+    const entry = this.fileEntry(id);
+    const start = entry.readUInt32LE(0);
+    const end = entry.readUInt32LE(4);
+    if (end < start || end > this.buffer.length) throw new Error(`Rango inválido para el archivo ${id}.`);
+    return this.buffer.subarray(start, end);
+  }
+
+  file(path) {
+    const parts = path.split('/');
+    let directory = 0xf000;
+    for (const [index, part] of parts.entries()) {
+      const row = (directory - 0xf000) * 8;
+      if (row < 0 || row + 8 > this.names.length) break;
+      let cursor = this.names.readUInt32LE(row);
+      let id = this.names.readUInt16LE(row + 4);
+      let nextDirectory;
+      while (cursor < this.names.length && this.names[cursor]) {
+        const entry = this.names[cursor++];
+        const isDirectory = Boolean(entry & 0x80);
+        const end = cursor + (entry & 0x7f);
+        if (end + (isDirectory ? 2 : 0) > this.names.length) break;
+        const name = this.names.toString('ascii', cursor, end);
+        cursor = end;
+        if (isDirectory) {
+          const child = this.names.readUInt16LE(cursor);
+          cursor += 2;
+          if (name === part && index < parts.length - 1) {
+            nextDirectory = child;
+            break;
+          }
+        } else {
+          if (name === part && index === parts.length - 1) return this.fileById(id);
+          id++;
+        }
+      }
+      if (nextDirectory === undefined) break;
+      directory = nextDirectory;
+    }
+    throw new Error(`No se encontró el archivo NitroFS ${path}.`);
+  }
+
+  narc(path) {
+    const data = this.file(path);
+    const invalid = () => new Error(`Archivo NARC inválido: ${path}.`);
+    if (data.length < 16 || data.toString('ascii', 0, 4) !== 'NARC') throw invalid();
+    let cursor = data.readUInt16LE(12);
+    const blocks = new Map();
+    for (let i = 0; i < data.readUInt16LE(14); i++) {
+      if (cursor + 8 > data.length) throw invalid();
+      const size = data.readUInt32LE(cursor + 4);
+      if (size < 8 || cursor + size > data.length) throw invalid();
+      blocks.set(data.toString('ascii', cursor, cursor + 4), data.subarray(cursor + 8, cursor + size));
+      cursor += size;
+    }
+    const allocation = blocks.get('BTAF');
+    const image = blocks.get('GMIF');
+    if (!allocation || allocation.length < 4 || !image) throw invalid();
+    const count = allocation.readUInt16LE(0);
+    if (4 + count * 8 > allocation.length) throw invalid();
+    const files = Array.from({ length: count }, (_, index) => {
+      const row = 4 + index * 8;
+      const start = allocation.readUInt32LE(row);
+      const end = allocation.readUInt32LE(row + 4);
+      if (end < start || end > image.length) throw invalid();
+      return image.subarray(start, end);
+    });
+    return {
+      files,
+      shrink(index, size) {
+        if (!files[index] || !Number.isInteger(size) || size < 0 || size > files[index].length) throw invalid();
+        const row = 4 + index * 8;
+        allocation.writeUInt32LE(allocation.readUInt32LE(row) + size, row + 4);
+        files[index] = files[index].subarray(0, size);
+      },
+    };
+  }
+
+  arm9Overlay(id) {
+    const start = this.buffer.readUInt32LE(0x50);
+    const size = this.buffer.readUInt32LE(0x54);
+    if (start + size <= this.buffer.length && size % 32 === 0) {
+      for (let row = start; row < start + size; row += 32) {
+        if (this.buffer.readUInt32LE(row) === id) return this.buffer.subarray(row, row + 32);
+      }
+    }
+    throw new Error(`No se encontró el overlay ARM9 ${id}.`);
+  }
+}
+
 export function decompressBlz(compressed) {
   const size = compressed.length;
   const footer = compressed.readUInt32LE(size - 8);

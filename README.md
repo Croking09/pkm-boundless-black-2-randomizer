@@ -68,3 +68,9 @@ node randomize.mjs "Boundless Black 2 v1.0.4.nds" "Boundless Black 2 encuentros.
 Junto a la ROM de salida se crea un archivo con el mismo nombre más `.json`, por ejemplo `Boundless Black 2 randomizado.nds.json`. El índice del principio indica la ruta de cada sección. Las fichas de Pokémon reúnen habilidades, movimientos por nivel y MT compatibles con el nombre de cada movimiento. Los encuentros se organizan por zona, los equipos por entrenador y los inventarios por tienda.
 
 El informe también registra la semilla, las opciones activadas y los SHA-256 de la ROM de entrada y de salida.
+
+## Cómo se localizan los datos
+
+El randomizador abre los archivos NARC por su ruta interna en NitroFS, por ejemplo `a/1/2/7` para los encuentros salvajes. Lee la tabla de nombres y la tabla de asignación de la ROM para encontrar cada archivo. Las rutas principales están en `boundless.mjs` y el lector está en `nds.mjs`.
+
+Los campos de cada registro se leen con desplazamientos relativos. Los parches de scripts y de código ARM9 dependen del formato de las versiones compatibles, que se siguen identificando por SHA-256.

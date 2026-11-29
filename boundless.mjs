@@ -1,16 +1,23 @@
 import { createHash } from 'node:crypto';
 
-export function archive(rom, offset) {
-  if (rom.toString('ascii', offset, offset + 4) !== 'NARC') {
-    throw new Error('Archivo NARC inesperado.');
-  }
-  const names = offset + 16 + rom.readUInt32LE(offset + 20);
-  const data = names + rom.readUInt32LE(names + 4) + 8;
-  return Array.from({ length: rom.readUInt16LE(offset + 24) }, (_, index) => {
-    const entry = offset + 28 + index * 8;
-    return rom.subarray(data + rom.readUInt32LE(entry), data + rom.readUInt32LE(entry + 4));
-  });
-}
+export const narcPaths = {
+  text: 'a/0/0/2',
+  storyText: 'a/0/0/3',
+  pokemonSprites: 'a/0/0/4',
+  mapHeaders: 'a/0/1/2',
+  personal: 'a/0/1/6',
+  learnsets: 'a/0/1/8',
+  evolutions: 'a/0/1/9',
+  moves: 'a/0/2/1',
+  items: 'a/0/2/4',
+  scripts: 'a/0/5/6',
+  trainers: 'a/0/9/1',
+  trainerTeams: 'a/0/9/2',
+  formLinks: 'a/0/9/7',
+  encounters: 'a/1/2/7',
+  starterGraphics: 'a/2/0/2',
+  shops: 'a/2/8/2',
+};
 
 export function order(values, seed) {
   return Array.from(new Set(values), value => ({
@@ -42,8 +49,8 @@ export function pickSpecies(candidates, original, personal, tolerance, seed) {
 }
 
 export function randomizeLearnsets(rom, seed) {
-  const learnsets = archive(rom, 176891904);
-  const evolutions = archive(rom, 175603200);
+  const learnsets = rom.narc(narcPaths.learnsets).files;
+  const evolutions = rom.narc(narcPaths.evolutions).files;
   const pool = new Set();
   const rows = [];
   for (const [species, moves] of learnsets.entries()) {

@@ -1,12 +1,12 @@
-import { archive, bst, order } from './boundless.mjs';
+import { narcPaths, bst, order } from './boundless.mjs';
 
 export function expandWildFamilies(rom, candidates, personal) {
   const species = new Set(candidates.map(value => value & 0x7ff));
-  const learnsets = archive(rom, 176891904);
+  const learnsets = rom.narc(narcPaths.learnsets).files;
   const edges = [];
   const isPlayable = id => id > 0 && id <= 1085 && id !== 650 &&
     personal[id]?.length === 76 && learnsets[id]?.length > 4;
-  for (const [id, record] of archive(rom, 175603200).entries()) {
+  for (const [id, record] of rom.narc(narcPaths.evolutions).files.entries()) {
     if (!isPlayable(id)) continue;
     for (let offset = 0; offset + 6 <= record.length; offset += 6) {
       const target = record.readUInt16LE(offset + 4) & 0x7ff;
@@ -26,7 +26,7 @@ export function expandWildFamilies(rom, candidates, personal) {
   return [...candidates, ...[...species].filter(id => !observed.has(id))];
 }
 
-export function distributeWild(rom, groups, candidates, personal, tolerance, seed) {
+export function distributeWild(groups, candidates, personal, tolerance, seed) {
   const species = packed => packed & 0x7ff;
   const strengths = new Map(candidates.map(value => [value, bst(personal, value)]));
   const ranked = order(candidates, [seed, 'catch-em-all', 'species']);
@@ -37,13 +37,13 @@ export function distributeWild(rom, groups, candidates, personal, tolerance, see
   }));
 
   const areas = new Map();
-  for (const { area, offsets } of groups) {
+  for (const { area, slots } of groups) {
     if (!areas.has(area)) areas.set(area, new Map());
     const assignments = areas.get(area);
-    for (const offset of offsets) {
-      const original = rom.readUInt16LE(offset);
-      if (!assignments.has(original)) assignments.set(original, { original, area, offsets: [] });
-      assignments.get(original).offsets.push(offset);
+    for (const slot of slots) {
+      const original = slot.readUInt16LE(0);
+      if (!assignments.has(original)) assignments.set(original, { original, area, slots: [] });
+      assignments.get(original).slots.push(slot);
     }
   }
   const tasks = [...areas.values()].flatMap(assignments => [...assignments.values()]);
@@ -55,7 +55,7 @@ export function distributeWild(rom, groups, candidates, personal, tolerance, see
   const slotCounts = new Map();
   const replacements = new Map();
   for (const index of taskOrder) {
-    const { original, area, offsets } = tasks[index];
+    const { original, area, slots } = tasks[index];
     if (!byArea.has(area)) byArea.set(area, new Set());
     const local = byArea.get(area);
     let best;
@@ -77,12 +77,12 @@ export function distributeWild(rom, groups, candidates, personal, tolerance, see
     const id = species(best);
     if (!local.has(id)) areaCounts.set(id, bestAreas + 1);
     local.add(id);
-    slotCounts.set(id, bestSlots + offsets.length);
-    for (const offset of offsets) replacements.set(offset, best);
+    slotCounts.set(id, bestSlots + slots.length);
+    for (const slot of slots) replacements.set(slot, best);
   }
   const occurrences = new Map();
-  for (const { offsets } of tasks) {
-    const id = species(replacements.get(offsets[0]));
+  for (const { slots } of tasks) {
+    const id = species(replacements.get(slots[0]));
     occurrences.set(id, (occurrences.get(id) ?? 0) + 1);
   }
   function placeMissing(id, visited) {
@@ -90,16 +90,16 @@ export function distributeWild(rom, groups, candidates, personal, tolerance, see
     visited.add(id);
     const alternatives = [];
     for (const index of taskOrder) {
-      const { original, offsets } = tasks[index];
-      const displaced = species(replacements.get(offsets[0]));
+      const { original, slots } = tasks[index];
+      const displaced = species(replacements.get(slots[0]));
       const value = species(original) === id ? original :
         eligible.get(original).find(candidate => species(candidate) === id);
-      if (value !== undefined) alternatives.push({ displaced, offsets, value });
+      if (value !== undefined) alternatives.push({ displaced, slots, value });
     }
     alternatives.sort((a, b) => occurrences.get(b.displaced) - occurrences.get(a.displaced));
-    for (const { displaced, offsets, value } of alternatives) {
+    for (const { displaced, slots, value } of alternatives) {
       if (occurrences.get(displaced) < 2 && !placeMissing(displaced, visited)) continue;
-      for (const offset of offsets) replacements.set(offset, value);
+      for (const slot of slots) replacements.set(slot, value);
       occurrences.set(displaced, occurrences.get(displaced) - 1);
       occurrences.set(id, (occurrences.get(id) ?? 0) + 1);
       return true;

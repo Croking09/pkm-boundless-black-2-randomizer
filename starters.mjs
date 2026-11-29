@@ -1,5 +1,5 @@
-import { archive, bst, order } from './boundless.mjs';
-import { decompressBlz } from './nds.mjs';
+import { narcPaths, bst, order } from './boundless.mjs';
+import { appendRomData, decompressBlz, updateHeaderCrc } from './nds.mjs';
 
 const originalIds = [495, 498, 501];
 const starterLevel = 5;
@@ -47,24 +47,22 @@ function decodePicture(compressed) {
 }
 
 function patchMenu(rom, chosen) {
-  const graphicsOffset = 244474368;
-  const graphics = archive(rom, graphicsOffset);
-  const sprites = archive(rom, 116865536);
-  const [text] = archive(rom, 105994752).slice(169, 170);
+  const graphics = rom.narc(narcPaths.starterGraphics);
+  const sprites = rom.narc(narcPaths.pokemonSprites).files;
+  const [text] = rom.narc(narcPaths.storyText).files.slice(169, 170);
   const section = text.readUInt32LE(12);
 
   for (const [slot, id] of chosen.entries()) {
     const palette = sprites[id * 20 + 18];
     const picture = decodePicture(sprites[id * 20]);
-    if (picture.length !== graphics[12 + slot].length ||
-        palette.length > graphics[slot * 2].length ||
+    if (picture.length !== graphics.files[12 + slot].length ||
+        palette.length > graphics.files[slot * 2].length ||
         palette.toString('ascii', 0, 4) !== 'RLCN' || picture.toString('ascii', 0, 4) !== 'RGCN') {
       throw new Error('Tamaño o formato inesperado en los gráficos del inicial.');
     }
-    palette.copy(graphics[slot * 2]);
-    const entry = graphicsOffset + 28 + slot * 2 * 8;
-    rom.writeUInt32LE(rom.readUInt32LE(entry) + palette.length, entry + 4);
-    picture.copy(graphics[12 + slot]);
+    palette.copy(graphics.files[slot * 2]);
+    graphics.shrink(slot * 2, palette.length);
+    picture.copy(graphics.files[12 + slot]);
 
     // Keep the existing runtime name placeholder and replace the hardcoded type prompt.
     const row = section + 4 + (37 - slot) * 8;
@@ -82,47 +80,33 @@ function patchMenu(rom, chosen) {
 }
 
 function patchCries(rom, chosen) {
-  const overlay = 499584;
-  const fatEntry = rom.readUInt32LE(0x48) + rom.readUInt32LE(overlay + 24) * 8;
-  const oldStart = rom.readUInt32LE(fatEntry);
-  const oldEnd = rom.readUInt32LE(fatEntry + 4);
-  const decoded = decompressBlz(rom.subarray(oldStart, oldEnd));
+  const overlay = rom.arm9Overlay(316);
+  const fileId = overlay.readUInt32LE(24);
+  const decoded = decompressBlz(rom.fileById(fileId));
   const cryTable = 11284;
-  if (decoded.length !== rom.readUInt32LE(overlay + 8) ||
+  if (decoded.length !== overlay.readUInt32LE(8) ||
       originalIds.some((id, slot) => decoded.readUInt16LE(cryTable + slot * 2) !== id)) {
     throw new Error('Tabla de sonidos de iniciales inesperada.');
   }
   chosen.forEach((id, slot) => decoded.writeUInt16LE(id, cryTable + slot * 2));
 
-  // Place the uncompressed overlay beyond the ROM's used area.
-  const start = Math.ceil(rom.readUInt32LE(0x80) / 512) * 512;
-  const end = start + decoded.length;
-  if (end > rom.length || rom.subarray(start, end).some(byte => byte !== 0xff)) {
-    throw new Error('No hay espacio libre para guardar los sonidos de iniciales.');
-  }
-  decoded.copy(rom, start);
-  rom.writeUInt32LE(start, fatEntry);
-  rom.writeUInt32LE(end, fatEntry + 4);
-  rom.writeUInt32LE(0, overlay + 28);
-  rom.writeUInt32LE(Math.ceil(end / 512) * 512, 0x80);
-
-  let crc = 0xffff;
-  for (const byte of rom.subarray(0, 0x15e)) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xa001 : 0);
-  }
-  rom.writeUInt16LE(crc, 0x15e);
+  const start = appendRomData(rom.buffer, decoded);
+  const entry = rom.fileEntry(fileId);
+  entry.writeUInt32LE(start, 0);
+  entry.writeUInt32LE(start + decoded.length, 4);
+  overlay.writeUInt32LE(0, 28);
+  updateHeaderCrc(rom.buffer);
 }
 
 export function randomizeStarters(rom, scripts, personal, candidates, tolerance, seed) {
-  const learnsets = archive(rom, 176891904);
-  const moveData = archive(rom, 212393984);
+  const learnsets = rom.narc(narcPaths.learnsets).files;
+  const moveData = rom.narc(narcPaths.moves).files;
   const startingMoves = new Map();
   const isDamaging = id => {
     const record = moveData[id];
     return Boolean(record && (record[2] === 1 || record[2] === 2) && record[3] > 1);
   };
-  const evolutions = archive(rom, 175603200).map(record => {
+  const evolutions = rom.narc(narcPaths.evolutions).files.map(record => {
     const targets = new Set();
     for (let offset = 0; offset + 6 <= record.length; offset += 6) {
       if (record.readUInt16LE(offset)) targets.add(record.readUInt16LE(offset + 4));

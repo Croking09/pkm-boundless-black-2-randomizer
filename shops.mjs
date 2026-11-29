@@ -1,4 +1,4 @@
-import { archive, cycle, order } from './boundless.mjs';
+import { narcPaths, cycle, order } from './boundless.mjs';
 
 const legacyShops = new Set([7, 10, 12, 17, 20, 21, 22, 24, 26]);
 const customShops = new Set([83, 84, 85, 86, 87, 101, 102]);
@@ -10,7 +10,7 @@ const itemEvolutionMethods = new Set([6, 8, 17, 18, 19, 20, 41, 44]);
 
 function evolutionItems(rom) {
   const required = new Set([731]); // Linking Cord replaces the need to trade.
-  for (const record of archive(rom, 175603200)) {
+  for (const record of rom.narc(narcPaths.evolutions).files) {
     for (let offset = 0; offset + 6 <= record.length; offset += 6) {
       if (itemEvolutionMethods.has(record.readUInt16LE(offset)) && record.readUInt16LE(offset + 4)) {
         required.add(record.readUInt16LE(offset + 2));
@@ -48,8 +48,8 @@ function variedPrice(base, seed) {
 }
 
 export function randomizeShops(rom, seed) {
-  const shops = archive(rom, 238616576).map(inventory);
-  const items = archive(rom, 209560064);
+  const shops = rom.narc(narcPaths.shops).files.map(inventory);
+  const items = rom.narc(narcPaths.items).files;
   const basePrices = items.map(record => record.readUInt16LE(0) * 10);
   const protectedItems = new Set(shops.flatMap((stock, id) =>
     legacyShops.has(id) || customShops.has(id) ? [] : stock.map(slot => slot.item)));

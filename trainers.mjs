@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { archive, bst } from './boundless.mjs';
+import { narcPaths, bst } from './boundless.mjs';
 
 const facilities = [
-  ['Metro Batalla', 204794368],
-  ['Torre Negra', 177241600],
-  ['PWT · Torneos regulares', 175697920],
-  ['PWT · Líderes', 280698880],
-  ['PWT · Campeones y maestros', 280722944],
+  ['Metro Batalla', 'a/2/1/1'],
+  ['Torre Negra', 'a/2/6/1'],
+  ['PWT · Torneos regulares', 'a/2/5/0'],
+  ['PWT · Líderes', 'a/2/5/3'],
+  ['PWT · Campeones y maestros', 'a/2/5/6'],
 ];
 
 function learntMoves(record, level) {
@@ -39,8 +39,8 @@ function pickTeamMember(pool, learnsets, personal, original, level, tolerance, s
 }
 
 function randomizeFacilities(rom, personal, learnsets, pool, tolerance, seed, removeHeldItems) {
-  return facilities.map(([venue, archiveOffset]) => {
-    const sets = archive(rom, archiveOffset);
+  return facilities.map(([venue, path]) => {
+    const sets = rom.narc(path).files;
     const slots = [];
     for (const [index, record] of sets.entries()) {
       if (record.length !== 16) throw new Error(`Formato de repertorio inesperado en ${venue}.`);
@@ -69,10 +69,10 @@ function randomizeFacilities(rom, personal, learnsets, pool, tolerance, seed, re
   });
 }
 
-export function randomizeTrainers(rom, personal, wildCandidates, tolerance, seed, replaceSpecies, removeHeldItems, trainerArchive, version) {
-  const trainers = archive(rom, trainerArchive);
-  const teams = archive(rom, 237811712);
-  const learnsets = archive(rom, 176891904);
+export function randomizeTrainers(rom, personal, wildCandidates, tolerance, seed, replaceSpecies, removeHeldItems, version) {
+  const trainers = rom.narc(narcPaths.trainers).files;
+  const teams = rom.narc(narcPaths.trainerTeams).files;
+  const learnsets = rom.narc(narcPaths.learnsets).files;
   const pool = wildCandidates.filter(id => replaceSpecies && id < 0x800 && learnsets[id]?.length > 4)
     .map(id => ({ id, strength: bst(personal, id), wonderGuard: personal[id].subarray(24, 27).includes(25) }))
     .sort((a, b) => a.id - b.id);

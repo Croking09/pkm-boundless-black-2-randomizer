@@ -1,4 +1,4 @@
-import { archive, cycle } from './boundless.mjs';
+import { narcPaths, cycle } from './boundless.mjs';
 import { appendRomData, compressBlz, decompressBlz, updateHeaderCrc } from './nds.mjs';
 
 const table = 576644;
@@ -38,7 +38,8 @@ export function readTmMoves(rom) {
   return Array.from({ length: machineCount(decoded) }, (_, i) => decoded.readUInt16LE(moveOffset(i + 1)));
 }
 
-export function randomizeTmMoves(rom, seed) {
+export function randomizeTmMoves(nitro, seed) {
+  const rom = nitro.buffer;
   const { start, size, compressed, decoded } = readArm9(rom);
   const base = size - compressed.readUIntLE(size - 8, 3);
   const ram = rom.readUInt32LE(0x28);
@@ -47,7 +48,7 @@ export function randomizeTmMoves(rom, seed) {
       decoded.toString('hex', paletteTable, paletteTable + 16) !== 'fd03fe03020003000400050006000700') {
     throw new Error('Formato de ARM9 inesperado para randomizar las MT.');
   }
-  const descriptions = archive(rom, 72320512)[63];
+  const descriptions = nitro.narc(narcPaths.text).files[63];
   const section = descriptions.readUInt32LE(12);
   const allTms = Array.from({ length: machineCount(decoded) }, (_, i) => i + 1);
   const sources = allTms.map(tm => {

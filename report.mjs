@@ -1,4 +1,4 @@
-import { archive } from './boundless.mjs';
+import { narcPaths } from './boundless.mjs';
 import { readTmMoves } from './tm-moves.mjs';
 
 function decodeNames(data) {
@@ -34,7 +34,7 @@ function decodeNames(data) {
 }
 
 function tmMoves(rom, moves) {
-  return readTmMoves(rom).map((id, index) => {
+  return readTmMoves(rom.buffer).map((id, index) => {
     const name = moves[id];
     if (!name || !/[\p{L}\p{N}]/u.test(name)) throw new Error(`Movimiento de MT inválido: ${id}`);
     return `MT${String(index + 1).padStart(2, '0')} — ${name}`;
@@ -42,7 +42,7 @@ function tmMoves(rom, moves) {
 }
 
 export function reportCatalog(rom, personal) {
-  const text = archive(rom, 72320512);
+  const text = rom.narc(narcPaths.text).files;
   const pokemon = decodeNames(text[90]);
   const moves = decodeNames(text[403]);
   const tmNames = tmMoves(rom, moves);
@@ -52,7 +52,7 @@ export function reportCatalog(rom, personal) {
   const trainerNames = decodeNames(text[382]);
   const trainerClasses = decodeNames(text[383]);
   const formNames = decodeNames(text[450]);
-  const [formLinks] = archive(rom, 197569024);
+  const [formLinks] = rom.narc(narcPaths.formLinks).files;
   const starts = [...new Set(Array.from({ length: pokemon.length }, (_, id) =>
     formLinks.readUInt16LE(id * 2)).filter(Boolean))].sort((a, b) => a - b);
   const ends = new Map(starts.map((start, i) => [start, starts[i + 1] ?? formNames.length]));
@@ -66,7 +66,7 @@ export function reportCatalog(rom, personal) {
   }
   const areas = new Map();
   const scriptAreas = new Map();
-  const [headers] = archive(rom, 175538176);
+  const [headers] = rom.narc(narcPaths.mapHeaders).files;
   for (let offset = 0; offset + 48 <= headers.length; offset += 48) {
     const id = headers[offset + 20];
     const name = maps[headers[offset + 26]];
@@ -183,13 +183,13 @@ export function addReportIndex(report) {
   return { indice, ...report };
 }
 
-export function organizeReport(report, rom, personal = archive(rom, 237948928)) {
+export function organizeReport(report, rom, personal = rom.narc(narcPaths.personal).files) {
   const catalog = reportCatalog(rom, personal);
   const sections = report.secciones;
   const activated = pokemonFlags.some(flag => report.opciones.includes(flag));
   const listado = [];
   if (activated) {
-    const learnsets = archive(rom, 176891904);
+    const learnsets = rom.narc(narcPaths.learnsets).files;
     const moves = new Map(listPokemonData(learnsets, catalog, 'moves')
       .map(row => [row.pokemon.ficha, row.aprende]));
     const tms = new Map(listPokemonData(personal, catalog, 'tm-compat')
