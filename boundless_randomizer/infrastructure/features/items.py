@@ -2,6 +2,7 @@
 
 import struct
 from ..graphics import item_labels
+from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.errors import require
 from boundless_randomizer.core.items import (
     BERRY_ITEMS,
@@ -15,8 +16,8 @@ from boundless_randomizer.infrastructure.nds import narc, u16, u32
 
 def randomize_shops(log, m, options, put, rng):
     labels = item_labels(m)
-    shops = narc(m, 629, 103)
-    it = narc(m, 371, 1179)
+    shops = narc(m, *profile.SHOP_INVENTORIES)
+    it = narc(m, *profile.ITEM_DATA)
     r = rng("shops")
     count = 0
     sold = set()
@@ -88,8 +89,8 @@ def randomize_shops(log, m, options, put, rng):
 
 def randomize_field_items(log, m, put, rng):
     labels = item_labels(m)
-    sc = narc(m, 403, 1819)
-    it = narc(m, 371, 1179)
+    sc = narc(m, *profile.EVENT_SCRIPTS)
+    it = narc(m, *profile.ITEM_DATA)
     r = rng("field")
     count = 0
     detected = 0

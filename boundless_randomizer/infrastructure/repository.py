@@ -6,6 +6,7 @@ import mmap
 import random
 import shutil
 import struct
+from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.errors import require
 from boundless_randomizer.core.config import VERSION
 from boundless_randomizer.infrastructure.nds import (
@@ -52,10 +53,10 @@ def plan_patch(path, seed, options):
         open(path, "rb") as fh,
         mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m,
     ):
-        pe = narc(m, 363, 1547)
-        le = narc(m, 365, 1547)
-        ev = narc(m, 366, 1547)
-        mv = narc(m, 368, 920)
+        pe = narc(m, *profile.PERSONAL_DATA)
+        le = narc(m, *profile.LEVEL_UP_LEARNSETS)
+        ev = narc(m, *profile.EVOLUTIONS)
+        mv = narc(m, *profile.MOVE_DATA)
         patch = {}
         log = [
             "Boundless Randomizer " + VERSION,

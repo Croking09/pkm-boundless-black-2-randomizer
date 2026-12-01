@@ -8,6 +8,7 @@ import json
 import mmap
 import re
 import struct
+from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.errors import require
 from boundless_randomizer.core.config import DEFAULT, OPTIONS, VERSION
 from boundless_randomizer.infrastructure.nds import (
@@ -92,7 +93,7 @@ def detailed_log(source, output, seed, options, summary):
         open(source, "rb") as g,
         mmap.mmap(g.fileno(), 0, access=mmap.ACCESS_READ) as original,
     ):
-        arc = narc(m, 349, 496)
+        arc = narc(m, *profile.MESSAGE_TEXT)
         pn, items, abilities, moves, types, classes, trainernames, maps = (
             read_text_bank(m, arc, i) for i in (90, 64, 374, 403, 398, 383, 382, 109)
         )
@@ -115,10 +116,10 @@ def detailed_log(source, output, seed, options, summary):
         def ability(i):
             return label(abilities, i, "Habilidad") if i else "—"
 
-        pe = narc(m, 363, 1547)
-        le = narc(m, 365, 1547)
-        ev = narc(m, 366, 1547)
-        md = narc(m, 368, 920)
+        pe = narc(m, *profile.PERSONAL_DATA)
+        le = narc(m, *profile.LEVEL_UP_LEARNSETS)
+        ev = narc(m, *profile.EVOLUTIONS)
+        md = narc(m, *profile.MOVE_DATA)
         base = sorted(NAMES)
         # Resolve form records from the personal data table. Numeric form retained for transparency.
         forms = {}
@@ -320,8 +321,8 @@ def detailed_log(source, output, seed, options, summary):
                 )
             )
         section("Equipos de entrenadores")
-        meta = narc(m, 438, 1272)
-        teams = narc(m, 439, 1325)
+        meta = narc(m, *profile.TRAINER_METADATA)
+        teams = narc(m, *profile.TRAINER_TEAMS)
         mega_ids = {x[2] for x in PAIRS}
         for tid in range(1, len(meta)):
             a, b = meta[tid]
@@ -354,7 +355,7 @@ def detailed_log(source, output, seed, options, summary):
                         "     Ataques: calculados por el motor al nivel del Pokémon (no hay lista fija en el equipo)."
                     )
         section("Estáticos y regalos (grupos verificados)")
-        sc = narc(m, 403, 1819)
+        sc = narc(m, *profile.EVENT_SCRIPTS)
         for old, refs in {**STATIC_REFS, **EXTRA_STATIC_REFS}.items():
             if old in (133, 440, 129):
                 continue
@@ -384,7 +385,7 @@ def detailed_log(source, output, seed, options, summary):
             "Otros estáticos y fusiones de Kyurem: no interpretados aquí; se mantienen las protecciones del randomizador."
         )
         section("Warp Ride (tabla de encuentros ampliada)")
-        a, b = narc(m, 505, 599)[479]
+        a, b = narc(m, *profile.WARP_RIDE_DATA)[479]
         for offset, rows, grade in [
             (53888, WARP_ORIGINAL, "ordinario"),
             (10004, UB_ORIGINAL, "4 inicial"),
@@ -412,7 +413,7 @@ def detailed_log(source, output, seed, options, summary):
             "Zorua de N y otros premios no verificados: conservados. Los diálogos fijos pueden mencionar al Pokémon original."
         )
         section("Grutas ocultas")
-        for i, (a, b) in enumerate(narc(m, 620, 20)):
+        for i, (a, b) in enumerate(narc(m, *profile.HIDDEN_GROTTOES)):
             if b - a != 220:
                 continue
             lines.append(f"Gruta #{i} (dos tablas de versión)")
@@ -431,12 +432,12 @@ def detailed_log(source, output, seed, options, summary):
         from collections import defaultdict
 
         names = defaultdict(set)
-        x, y = narc(m, 359, 1)[0]
+        x, y = narc(m, *profile.MAP_HEADERS)[0]
         if (y - x) % 48 == 0:
             for p in range(x, y, 48):
                 idx = m[p + 20]
                 name = label(maps, m[p + 26], "Mapa")
-                if idx < 219:
+                if idx < profile.WILD_ENCOUNTERS.record_count:
                     names[idx].add(name)
         groups = (
             "Hierba normal / cueva",
@@ -448,7 +449,7 @@ def detailed_log(source, output, seed, options, summary):
             "Pesca con remolino",
         )
         seasons = ("Primavera", "Verano", "Otoño", "Invierno")
-        for i, (a, b) in enumerate(narc(m, 474, 219)):
+        for i, (a, b) in enumerate(narc(m, *profile.WILD_ENCOUNTERS)):
             if b - a not in (232, 928):
                 continue
             unique = b - a == 232 or all(
@@ -476,8 +477,8 @@ def detailed_log(source, output, seed, options, summary):
                             )
                     p += n * 4
         section("Intercambios NPC")
-        tr = narc(m, 510, 35)
-        tro = narc(original, 510, 35)
+        tr = narc(m, *profile.NPC_TRADES)
+        tro = narc(original, *profile.NPC_TRADES)
         for i, ((a, b), (x, y)) in enumerate(zip(tr, tro)):
             s = u32(m, a + 4)
             req = u32(m, a + 0x5C)
@@ -495,7 +496,7 @@ def detailed_log(source, output, seed, options, summary):
                 + f" | Recibes {species(s,u32(m,a+8))} (original: {species(old,u32(original,x+8))})"
             )
         section("Objetos del suelo y ocultos")
-        sc0 = narc(original, 403, 1819)
+        sc0 = narc(original, *profile.EVENT_SCRIPTS)
         for idx, command, var, expected in [
             (1240, 0x28, 0x800C, 400),
             (1241, 0x2A, 0x8000, 213),
@@ -520,9 +521,9 @@ def detailed_log(source, output, seed, options, summary):
                         + (" (conservado)" if old == v else "")
                     )
         section("Tiendas e inventario (ID interno de tienda)")
-        it = narc(m, 371, 1179)
-        sho = narc(m, 629, 103)
-        sh0 = narc(original, 629, 103)
+        it = narc(m, *profile.ITEM_DATA)
+        sho = narc(m, *profile.SHOP_INVENTORIES)
+        sh0 = narc(original, *profile.SHOP_INVENTORIES)
         for i, ((a, b), (x, y)) in enumerate(zip(sho, sh0)):
             lines.append(f"\nTienda #{i}")
             for p in range(a, b - 1, 2):

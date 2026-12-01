@@ -2,6 +2,7 @@
 
 import struct
 from ..graphics import item_labels
+from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.errors import require
 from boundless_randomizer.core.items import SAFE_ORDINARY
 from boundless_randomizer.infrastructure.nds import narc, u16
@@ -50,7 +51,7 @@ def randomize_personal(ability, log, m, options, pe, personal_pending, records, 
         | set(range(537, 565))
         | {803, 813, 814, 815, 816, 819, 820, 821, 822}
     )
-    it = narc(m, 371, 1179)
+    it = narc(m, *profile.ITEM_DATA)
     item_pool = [
         i
         for i in sorted(allow)

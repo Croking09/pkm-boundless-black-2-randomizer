@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 import struct
+from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.trainers import (
     EARLY_LEVEL,
     EVOLVED_LEVEL,
@@ -39,8 +40,8 @@ def randomize_trainers(
     rng,
     write,
 ):
-    meta = narc(m, 438, 1272)
-    teams = narc(m, 439, 1325)
+    meta = narc(m, *profile.TRAINER_METADATA)
+    teams = narc(m, *profile.TRAINER_TEAMS)
     pairs = set(PAIRS)
     mega_items = {x[2] for x in pairs}
     r = rng("trainers")

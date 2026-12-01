@@ -1,12 +1,13 @@
 """Read and patch the encounters data in Boundless Black 2."""
 
+from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.encounters import SpeciesForm, choose_encounters
 from boundless_randomizer.core.errors import require
 from boundless_randomizer.infrastructure.nds import narc, u16
 
 
 def randomize_wild(base, form_records, log, m, options, patch, put, rng, write):
-    wild = narc(m, 474, 219)
+    wild = narc(m, *profile.WILD_ENCOUNTERS)
     slots = []
     for a, b in wild:
         require(b - a in (232, 928), "Formato salvaje desconocido")

@@ -2,8 +2,39 @@
 
 import re
 import struct
+from typing import NamedTuple
+
 from boundless_randomizer.core.errors import require
 from boundless_randomizer.infrastructure.nds import narc, u16
+
+
+class NarcArchive(NamedTuple):
+    """The ROM file ID and expected number of records in a NARC."""
+
+    file_id: int
+    record_count: int
+
+
+MESSAGE_TEXT = NarcArchive(349, 496)
+STORY_TEXT = NarcArchive(350, 941)
+POKEMON_SPRITES = NarcArchive(351, 28725)
+MAP_HEADERS = NarcArchive(359, 1)
+PERSONAL_DATA = NarcArchive(363, 1547)
+LEVEL_UP_LEARNSETS = NarcArchive(365, 1547)
+EVOLUTIONS = NarcArchive(366, 1547)
+MOVE_DATA = NarcArchive(368, 920)
+ITEM_DATA = NarcArchive(371, 1179)
+EXTENDED_TM_COMPATIBILITY = NarcArchive(372, 1536)
+EVENT_SCRIPTS = NarcArchive(403, 1819)
+TRAINER_METADATA = NarcArchive(438, 1272)
+TRAINER_TEAMS = NarcArchive(439, 1325)
+WILD_ENCOUNTERS = NarcArchive(474, 219)
+WARP_RIDE_DATA = NarcArchive(505, 599)
+NPC_TRADES = NarcArchive(510, 35)
+STARTER_GRAPHICS = NarcArchive(549, 42)
+HIDDEN_GROTTOES = NarcArchive(620, 20)
+SHOP_INVENTORIES = NarcArchive(629, 103)
+
 
 PAIRS = [
     (3, 0, 642),
@@ -1801,7 +1832,7 @@ def machine_extension(dec, original=False):
 
 
 def extended_compatibility(m):
-    a, b = narc(m, 372, 1536)[1535]
+    a, b = narc(m, *EXTENDED_TM_COMPATIBILITY)[1535]
     magic, n, stride = struct.unpack_from("<4sHH", m, a)
     require(
         magic == b"TML1"

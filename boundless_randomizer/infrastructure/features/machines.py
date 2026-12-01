@@ -2,6 +2,7 @@
 
 import struct
 from ..graphics import item_labels
+from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.errors import require
 from boundless_randomizer.core.items import SAFE_ORDINARY
 from boundless_randomizer.infrastructure.nds import (
@@ -56,7 +57,7 @@ def randomize_machines(
     require(len(matches) == 1, "Tabla MT/MO no localizada")
     off = matches[0]
     d = bytearray(dec)
-    texts = narc(m, 349, 496)
+    texts = narc(m, *profile.MESSAGE_TEXT)
     r = rng("tms")
     used = set(hm)
     changes = 0
@@ -142,7 +143,7 @@ def randomize_machines(
         extpos = machine_extension(dec, True)
         rext = rng("tms_extended")
         used_ext = set(tm_final) | set(EXTENDED_MOVES) | {431}
-        it_ext = narc(m, 371, 1179)
+        it_ext = narc(m, *profile.ITEM_DATA)
         choices_ext = {}
         for i, old in enumerate(EXTENDED_MOVES):
             item = 1024 + i
@@ -331,7 +332,7 @@ def randomize_tutors_and_pickup(
             require(d.count(sig) == 1, "Tabla Recogida no localizada")
             pos = d.index(sig)
             require(pos + 58 <= len(d), "Tabla Recogida truncada")
-            it = narc(m, 371, 1179)
+            it = narc(m, *profile.ITEM_DATA)
             r = rng("pickup")
             safe = [
                 i

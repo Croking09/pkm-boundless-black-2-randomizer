@@ -2,6 +2,7 @@
 
 import hashlib
 import struct
+from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.errors import require
 from boundless_randomizer.infrastructure.nds import narc, u16
 from boundless_randomizer.infrastructure.profile import (
@@ -24,7 +25,7 @@ from boundless_randomizer.infrastructure.profile import (
 
 
 def randomize_statics(ability, base, bs, log, m, options, pe, put, rng, targets, write):
-    sc = narc(m, 403, 1819)
+    sc = narc(m, *profile.EVENT_SCRIPTS)
     r = rng("statics")
     done = 0
     skipped = []
@@ -92,7 +93,7 @@ def randomize_statics(ability, base, bs, log, m, options, pe, put, rng, targets,
         log.append(
             "Regigigas: requisitos de los tres Pokémon sustitutos actualizados; modelos y diálogos de mapa originales"
         )
-    hh = narc(m, 620, 20)
+    hh = narc(m, *profile.HIDDEN_GROTTOES)
     gslots = 0
     # Restricted grotto pool: original DS species with supported graphics; preserve rarity and levels.
     allowed = set(range(1, 494)) | {
@@ -164,7 +165,7 @@ def randomize_statics(ability, base, bs, log, m, options, pe, put, rng, targets,
 
 
 def randomize_gifts(ability, base, form_pool, log, m, pe, put, rng, targets):
-    sc = narc(m, 403, 1819)
+    sc = narc(m, *profile.EVENT_SCRIPTS)
     rg = rng("gifts")
     done = 0
     fossils = 0
@@ -224,7 +225,7 @@ def randomize_gifts(ability, base, form_pool, log, m, pe, put, rng, targets):
 
 
 def randomize_extra_events(ability, base, form_pool, log, m, options, pe, put, rng):
-    sc = narc(m, 403, 1819)
+    sc = narc(m, *profile.EVENT_SCRIPTS)
     safe = [
         s
         for s in base
@@ -255,7 +256,7 @@ def randomize_extra_events(ability, base, form_pool, log, m, options, pe, put, r
 
     ubmap = {}
     if "warp" in options:
-        a, b = narc(m, 505, 599)[479]
+        a, b = narc(m, *profile.WARP_RIDE_DATA)[479]
         require(
             b - a == 219060 and m[a : a + 4] == b"WWRP",
             "Recurso Warp Ride incompatible",

@@ -2,6 +2,7 @@
 
 import struct
 from .nds import narc
+from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.errors import require
 from boundless_randomizer.infrastructure.nds import (
     OVERLAY_COMPRESSED,
@@ -119,7 +120,7 @@ def read_text_bank(m, arc, i):
 
 
 def item_labels(rom):
-    archive = narc(rom, 349, 496)
+    archive = narc(rom, *profile.MESSAGE_TEXT)
     names = read_text_bank(rom, archive, 64)
     return {
         i: name

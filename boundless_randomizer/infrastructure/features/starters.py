@@ -1,6 +1,7 @@
 """Read and patch the starters data in Boundless Black 2."""
 
 import struct
+from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.starters import ORIGINAL_STARTERS, choose_starters
 from boundless_randomizer.core.errors import require
 from boundless_randomizer.infrastructure.nds import lz11, narc
@@ -15,14 +16,14 @@ from boundless_randomizer.infrastructure.graphics import (
 
 
 def randomize_starters(ability, base, log, m, options, pe, put, rng, targets, write):
-    sc = narc(m, 403, 1819)
+    sc = narc(m, *profile.EVENT_SCRIPTS)
     a, b = sc[854]
     script = m[a:b]
-    sp = narc(m, 351, 28725)
-    gr = narc(m, 549, 42)
-    story = narc(m, 350, 941)
+    sp = narc(m, *profile.POKEMON_SPRITES)
+    gr = narc(m, *profile.STARTER_GRAPHICS)
+    story = narc(m, *profile.STORY_TEXT)
     t0, t1 = story[169]
-    names_arc = narc(m, 349, 496)
+    names_arc = narc(m, *profile.MESSAGE_TEXT)
     na, nb = names_arc[90]
 
     def graphic(s):

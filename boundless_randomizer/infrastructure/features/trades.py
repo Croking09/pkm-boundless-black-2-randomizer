@@ -1,6 +1,7 @@
 """Read and patch the trades data in Boundless Black 2."""
 
 import struct
+from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.errors import require
 from boundless_randomizer.infrastructure.nds import narc, u16, u32
 from boundless_randomizer.infrastructure.profile import NAMES, form_name
@@ -12,10 +13,10 @@ from boundless_randomizer.infrastructure.graphics import (
 
 
 def randomize_trades(base, bs, form_pool, log, m, rng, write):
-    tr = narc(m, 510, 35)
-    story = narc(m, 350, 941)
-    names = narc(m, 349, 496)
-    sc = narc(m, 403, 1819)
+    tr = narc(m, *profile.NPC_TRADES)
+    story = narc(m, *profile.STORY_TEXT)
+    names = narc(m, *profile.MESSAGE_TEXT)
+    sc = narc(m, *profile.EVENT_SCRIPTS)
     r = rng("trades")
     done = 0
     free = 0

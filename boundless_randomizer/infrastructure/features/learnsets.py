@@ -1,6 +1,7 @@
 """Read and patch the learnsets data in Boundless Black 2."""
 
 import struct
+from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.learnsets import shuffle_learnsets
 from boundless_randomizer.core.errors import require
 from boundless_randomizer.infrastructure.nds import u32
@@ -20,7 +21,7 @@ def randomize_learnsets(
     # Rebuild NARC, sharing identical entries. All offsets refer to complete records.
     # Identical empty entries recover space; no Pokemon data discarded.
     fat0 = u32(m, 0x48)
-    fp = fat0 + 365 * 8
+    fp = fat0 + profile.LEVEL_UP_LEARNSETS.file_id * 8
     a0, b0 = struct.unpack_from("<II", m, fp)
     head = bytearray(m[a0 : a0 + 16])
     pos = a0 + 16
