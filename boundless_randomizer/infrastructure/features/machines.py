@@ -1,17 +1,13 @@
 """Read and patch the machines data in Boundless Black 2."""
 
 import struct
-from ..graphics import item_labels
 from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.errors import require
-from boundless_randomizer.core.items import SAFE_ORDINARY
 from boundless_randomizer.infrastructure.nds import (
-    OVERLAY_VERIFY_HASH,
     blz_encode,
     crc16,
     narc,
     overlay_decode_with_origins,
-    overlay_info,
     u16,
     u32,
 )
@@ -27,8 +23,6 @@ from boundless_randomizer.infrastructure.graphics import (
 
 
 def randomize_machines(
-    ext_final,
-    field_moves,
     goodset,
     log,
     m,
@@ -59,7 +53,6 @@ def randomize_machines(
     d = bytearray(dec)
     texts = narc(m, *profile.MESSAGE_TEXT)
     r = rng("tms")
-    used = set(hm)
     changes = 0
     slots = list(range(92)) + list(range(98, 101))
     original = [u16(dec, off + i * 2) for i in slots]
@@ -93,13 +86,7 @@ def randomize_machines(
         for i in slots
     }
     results = {}
-    kept = {
-        i
-        for i in slots
-        if "fieldmoves" in options and u16(dec, off + 2 * i) in field_moves
-    }
-    change_slots = [i for i in slots if i not in kept]
-    available -= field_moves if "fieldmoves" in options else set()
+    change_slots = slots
     target = (len(change_slots) * 4 + 9) // 10
     force = set(r.sample(change_slots, target))
     pending_offensive = 0
@@ -160,10 +147,7 @@ def randomize_machines(
                 and descriptions[q]
                 and len(descriptions[q]) < cap
                 and m[mv[q][0]] == m[mv[old][0]]
-                and ("fieldmoves" not in options or q not in field_moves)
             ]
-            if "fieldmoves" in options and old in field_moves:
-                choices_ext[i] = []
         # Match up to ten strong attacks, without introducing duplicates.
         order = list(range(24))
         rext.shuffle(order)
@@ -200,7 +184,6 @@ def randomize_machines(
             new = picked.get(i, old)
             if new != old:
                 struct.pack_into("<H", d, extpos + 6 * i + 2, new)
-                ext_final[i] = new
                 p, data = text_replace(m, *texts[63], 1024 + i, descriptions[new])
                 write(p, data)
                 log.append(f"MT{96+i}: ataque {old} -> {new} (mismo tipo)")
@@ -235,127 +218,8 @@ def randomize_machines(
     struct.pack_into("<I", h, 0x2C, len(z))
     put(0x15E, crc16(h))
     log.append(
-        f"MT ofensivas fuertes: {sum(tm_final[i] in goodset for i in change_slots)}/{len(change_slots)}; campo conservadas: {len(kept)}"
+        f"MT ofensivas fuertes: {sum(tm_final[i] in goodset for i in change_slots)}/{len(change_slots)}"
     )
     log.append(
         f"MT: {changes}/95 cambiadas; 6 MO intactas; iconos y descripciones actualizados; tipos con paleta confirmada; ARM9 recomprimido y verificado ({n} -> {len(z)} bytes). No verificado en hardware/emulador."
     )
-
-
-def randomize_tutors_and_pickup(
-    field_moves, goodset, log, m, options, pool, rng, tutor_final, write
-):
-    # Relocate only to an unused, all-FF range in a verified gap of the source ROM.
-    # Original overlay bytes remain intact. The FAT and compressed-length field point to the new copy.
-    cursor = 0x11831A00
-    limit = 0x11880000
-    fat, fatsz = struct.unpack_from("<II", m, 0x48)
-    extents = [struct.unpack_from("<II", m, i) for i in range(fat, fat + fatsz, 8)]
-
-    def replace_overlay(oid, mutate):
-        nonlocal cursor
-        op, fp, a, b, flags, dec, prefix = overlay_info(m, oid)
-        d = bytearray(dec)
-        mutate(d)
-        z = blz_encode(bytes(d), prefix)
-        require(
-            overlay_decode_with_origins(z, len(d))[0] == bytes(d),
-            "Overlay recomprimido no verifica",
-        )
-        start = (cursor + 3) & ~3
-        end = start + len(z)
-        require(
-            end <= limit
-            and not any(x < end and start < y for x, y in extents)
-            and m[start:end] == b"\xff" * len(z),
-            "No hay espacio libre verificado para overlay",
-        )
-        # The original overlay HMAC no longer describes these bytes.
-        new_flags = (flags & 0xFF000000) & ~OVERLAY_VERIFY_HASH
-        write(start, z)
-        write(fp, struct.pack("<II", start, end))
-        write(op + 28, struct.pack("<I", new_flags | len(z)))
-        cursor = end
-
-    if "tutors" in options:
-
-        def tutor_mutate(d):
-            pos = 0x51538
-            require(
-                tuple(struct.unpack_from("<3I", d, pos)) == (20, 2, 0)
-                and tuple(struct.unpack_from("<3I", d, pos + 59 * 12)) == (231, 6, 8),
-                "Tabla de tutores original incompatible",
-            )
-            r = rng("tutors")
-            original = [u32(d, pos + 12 * i) for i in range(60)]
-            choices = [
-                q
-                for q in pool
-                if q not in original and q not in (15, 19, 57, 70, 127, 291)
-            ]
-            require(len(choices) >= 60, "Pool insuficiente de tutores")
-            kept = {
-                i
-                for i, q in enumerate(original)
-                if "fieldmoves" in options and q in field_moves
-            }
-            indices = [i for i in range(60) if i not in kept]
-            choices = [
-                q
-                for q in choices
-                if "fieldmoves" not in options or q not in field_moves
-            ]
-            force = set(r.sample(indices, (len(indices) * 4 + 9) // 10))
-            used = set()
-            for i in indices:
-                cand = [
-                    q
-                    for q in choices
-                    if q not in used and (i not in force or q in goodset)
-                ]
-                require(cand, "Pool de tutores insuficiente")
-                new = r.choice(cand)
-                used.add(new)
-                tutor_final[i] = new
-                struct.pack_into("<I", d, pos + i * 12, new)
-                log.append(f"Tutor {i+1}: ataque {original[i]} -> {new}")
-            log.append(
-                f"Tutores: {len(indices)}/60 ataques; {len(kept)} de campo conservados; {sum(tutor_final[i] in goodset for i in indices)} ofensivos fuertes; costes y grupos intactos"
-            )
-
-        replace_overlay(36, tutor_mutate)
-    if "pickup" in options:
-
-        def pickup_mutate(d):
-            labels = item_labels(m)
-            sig = bytes.fromhex("19005c00dd00")
-            require(d.count(sig) == 1, "Tabla Recogida no localizada")
-            pos = d.index(sig)
-            require(pos + 58 <= len(d), "Tabla Recogida truncada")
-            it = narc(m, *profile.ITEM_DATA)
-            r = rng("pickup")
-            safe = [
-                i
-                for i in sorted(SAFE_ORDINARY)
-                if u16(m, it[i][0]) > 0 and labels.get(i, "???") not in ("???", "None")
-            ]
-            original = struct.unpack_from("<29H", d, pos)
-            require(
-                all(0 < i < len(it) for i in original), "Objetos Recogida incompatibles"
-            )
-            for i, old in enumerate(original):
-                price = u16(m, it[old][0])
-                choices = [
-                    x
-                    for x in safe
-                    if x != old
-                    and max(1, price // 3) <= u16(m, it[x][0]) <= max(30, price * 3)
-                ]
-                new = r.choice(choices or [x for x in safe if x != old])
-                struct.pack_into("<H", d, pos + i * 2, new)
-                log.append(
-                    f"Recogida {i+1}: {labels.get(old,old)} -> {labels.get(new,new)}"
-                )
-            log.append("Recogida: 29/29 huecos; probabilidades originales intactas")
-
-        replace_overlay(166, pickup_mutate)

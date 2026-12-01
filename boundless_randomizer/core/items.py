@@ -26,7 +26,7 @@ SAFE_ORDINARY = (
 )
 
 
-def balanced_price(i, old):
+def balanced_price(i: int, old: int) -> int:
     # Prices in the engine are in units of 10 Pokédollars.
     # Curated conservative tiers: prevent cheap powerful held items, keep common
     # healing items affordable, do not alter key items or stones for Mega Evolution.
@@ -115,4 +115,6 @@ def balanced_price(i, old):
         return 300
     if 321 <= i <= 327:
         return 300
-    return old
+    return min(
+        (20, 50, 100, 150, 200, 300, 500, 1000), key=lambda tier: abs(tier - old)
+    )

@@ -8,20 +8,21 @@ import shutil
 import struct
 from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.errors import require
-from boundless_randomizer.core.config import VERSION
+from boundless_randomizer.core.config import (
+    DEFAULT_STAB_PERCENT,
+    VERSION,
+    expand_options,
+    normalize_options,
+    validate_stab_percent,
+)
+from boundless_randomizer.core.encounters import SpeciesSelector
 from boundless_randomizer.infrastructure.nds import (
     narc,
     overlay_decode_with_origins,
-    overlay_info,
     u16,
-    u32,
 )
-from boundless_randomizer.infrastructure.profile import (
-    EXTENDED_MOVES,
-    NAMES,
-    allowed_forms,
-)
-from boundless_randomizer.infrastructure.features.learnsets import randomize_learnsets
+from boundless_randomizer.infrastructure.profile import NAMES
+from boundless_randomizer.infrastructure.features.learnsets import update_learnsets
 from boundless_randomizer.infrastructure.features.personal import (
     finalize_compatibility,
     randomize_personal,
@@ -38,14 +39,20 @@ from boundless_randomizer.infrastructure.features.events import (
     randomize_gifts,
     randomize_statics,
 )
-from boundless_randomizer.infrastructure.features.trades import randomize_trades
 from boundless_randomizer.infrastructure.features.machines import (
     randomize_machines,
-    randomize_tutors_and_pickup,
 )
 
 
-def plan_patch(path, seed, options):
+def plan_patch(
+    path: str | Path,
+    seed: str,
+    options: set[str],
+    stab_percent: int = DEFAULT_STAB_PERCENT,
+) -> tuple[list[tuple[int, int]], list[str]]:
+    options = expand_options(normalize_options(options))
+    validate_stab_percent(stab_percent)
+
     def rng(key):
         return random.Random(seed + "|" + key)
 
@@ -90,20 +97,6 @@ def plan_patch(path, seed, options):
         valid_records = [s for s in range(1, len(pe)) if valid(s)]
         # Exclude non-playable base records 650..709; allow original form records in data-only edits.
         records = [s for s in valid_records if s in bs or s >= 1086]
-        form_records = allowed_forms(m, pe, le)
-        if options & {"forms", "forms_extended"}:
-            records = sorted(
-                set(records) | {x for x in form_records.values() if x in valid_records}
-            )
-
-        def rec(s, f=0):
-            return form_records.get((s, f), s)
-
-        # Forms share the original species number, separate form ID, and personal record.
-        form_pool = sorted(form_records) if "forms_extended" in options else []
-        log.append(
-            f"Formas persistentes permitidas: {len(form_records)}; mega/Gigamax/primigenias/combate excluidas de la selección de formas"
-        )
 
         def targets(s):
             a, b = ev[s]
@@ -113,7 +106,6 @@ def plan_patch(path, seed, options):
                 if u16(m, p) and u16(m, p + 4) in bs and u16(m, p + 4) != s
             ]
 
-        evolved = {s for s in base if not targets(s)}
         move_lists = {}
         observed = set()
         for s, (a, b) in enumerate(le):
@@ -140,8 +132,6 @@ def plan_patch(path, seed, options):
             and (m[mv[q][0] + 4] >= 80 or not m[mv[q][0] + 4])
         ]
         require(pool and good, "Pool de ataques vacío")
-        # Keep field moves in the original machine/tutor slots (Gen 5 ZX).
-        field_moves = {15, 19, 57, 70, 148, 91, 100, 127, 230, 291}
         goodset = set(good) - {
             12,
             32,
@@ -166,12 +156,8 @@ def plan_patch(path, seed, options):
             492,
             704,
         }
-        good = sorted(goodset)
         tm_final = None
-        tutor_final = None
-        ext_final = list(EXTENDED_MOVES)
-        # Locate tables even when just compatibility is enabled.
-        if options & {"tms", "compat"}:
+        if "tms" in options:
             aa, _, rr, nn = struct.unpack_from("<4I", m, 0x20)
             arm0 = m[aa : aa + nn]
             ft, ex = struct.unpack_from("<II", arm0, nn - 8)
@@ -189,72 +175,71 @@ def plan_patch(path, seed, options):
                     poss.append(off0)
             require(len(poss) == 1, "Tabla MT/MO no localizada")
             tm_final = list(struct.unpack_from("<101H", arm_dec, poss[0]))
-        if options & {"tutors", "tutorcompat"}:
-            td = overlay_info(m, 36)[5]
-            tp = 0x51538
-            require(
-                tuple(struct.unpack_from("<3I", td, tp)) == (20, 2, 0)
-                and tuple(struct.unpack_from("<3I", td, tp + 59 * 12)) == (231, 6, 8),
-                "Tabla de tutores original incompatible",
-            )
-            tutor_final = [u32(td, tp + 12 * i) for i in range(60)]
-        # Track personal records in memory: compatibility is finalized after MT/tutor contents.
         personal_pending = {}
 
-        if "moves" in options:
-            randomize_learnsets(
-                good, le, log, m, move_lists, options, pool, records, rng, write
+        stats = {
+            species: sum(m[start : start + 6])
+            for species, (start, end) in enumerate(pe)
+            if end - start == 76
+        }
+        eligible = set(base) - profile.RESTRICTED_SPECIES - {292}
+        selector = SpeciesSelector(stats, eligible, "catch_all" in options)
+        starters = []
+        if "starters" in options:
+            starters = randomize_starters(
+                ability, sorted(eligible), log, m, options, pe, put, rng, targets, write
             )
-        if options & {"abilities", "items", "compat", "tutorcompat"}:
-            randomize_personal(
-                ability, log, m, options, pe, personal_pending, records, rng
-            )
-        if "wild" in options:
-            randomize_wild(base, form_records, log, m, options, patch, put, rng, write)
-        if options & {"trainers", "megas"}:
-            randomize_trainers(
-                ability,
-                base,
-                bs,
-                ev,
-                evolved,
-                form_pool,
+        if "moves" in options or starters:
+            update_learnsets(
+                le,
                 log,
                 m,
                 move_lists,
-                mv,
                 options,
-                patch,
-                pe,
                 pool,
-                rec,
+                records,
                 rng,
                 write,
+                pe,
+                ev,
+                mv,
+                starters,
+                stab_percent,
             )
-        if "starters" in options:
-            randomize_starters(
-                ability, base, log, m, options, pe, put, rng, targets, write
-            )
+        randomize_personal(
+            ability, log, m, options, pe, personal_pending, valid_records, rng
+        )
+        if "wild" in options:
+            randomize_wild(m, log, put, rng, selector)
+        if "trainers" in options:
+            randomize_trainers(m, log, move_lists, mv, pool, rng, write, selector)
         if "shops" in options:
             randomize_shops(log, m, options, put, rng)
         if "field" in options:
             randomize_field_items(log, m, put, rng)
         if "statics" in options:
             randomize_statics(
-                ability, base, bs, log, m, options, pe, put, rng, targets, write
+                ability,
+                base,
+                bs,
+                log,
+                m,
+                options,
+                pe,
+                put,
+                rng,
+                targets,
+                write,
+                selector,
             )
         if "gifts" in options:
-            randomize_gifts(ability, base, form_pool, log, m, pe, put, rng, targets)
+            randomize_gifts(ability, base, log, m, pe, put, rng, targets, selector)
         if options & {"events_new", "warp", "secrets", "gifts_special"}:
             randomize_extra_events(
-                ability, base, form_pool, log, m, options, pe, put, rng
+                ability, base, log, m, options, pe, put, rng, selector
             )
-        if "trades" in options:
-            randomize_trades(base, bs, form_pool, log, m, rng, write)
         if "tms" in options:
             randomize_machines(
-                ext_final,
-                field_moves,
                 goodset,
                 log,
                 m,
@@ -266,36 +251,25 @@ def plan_patch(path, seed, options):
                 tm_final,
                 write,
             )
-        if options & {"tutors", "pickup"}:
-            randomize_tutors_and_pickup(
-                field_moves, goodset, log, m, options, pool, rng, tutor_final, write
-            )
         finalize_compatibility(
-            base,
-            ext_final,
-            log,
-            m,
-            move_lists,
-            options,
-            pe,
-            personal_pending,
-            records,
-            rng,
-            targets,
-            tm_final,
-            tutor_final,
-            write,
+            m, options, pe, personal_pending, valid_records, rng, write, log
         )
         log.append(
-            "Experimental: no se han probado las nuevas opciones en emulador. Estáticos y trades no verificados se preservan; no importación RNQS de ZX."
+            "Unverified encounter scripts are preserved. Gameplay requires emulator verification."
         )
+        if "catch_all" in options:
+            log.append(
+                f"Catch 'Em All coverage: {len(selector.encountered)} of {len(eligible)} eligible species."
+            )
         log.append(f"Bytes modificados: {len(patch)}")
         return sorted(patch.items()), log
 
 
 class BoundlessBlack2Repository:
-    def plan(self, source, seed, options):
-        return plan_patch(source, seed, options)
+    def plan(
+        self, source: Path, seed: str, options: set[str], stab_percent: int
+    ) -> tuple[list[tuple[int, int]], list[str]]:
+        return plan_patch(source, seed, options, stab_percent)
 
     @contextmanager
     def write(self, source, output, patch):

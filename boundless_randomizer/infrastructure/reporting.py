@@ -14,7 +14,6 @@ from boundless_randomizer.core.config import DEFAULT, OPTIONS, VERSION
 from boundless_randomizer.infrastructure.nds import (
     narc,
     overlay_decode_with_origins,
-    overlay_info,
     u16,
     u32,
 )
@@ -31,7 +30,6 @@ from boundless_randomizer.infrastructure.profile import (
     STATIC_REFS,
     UB_ORIGINAL,
     WARP_ORIGINAL,
-    allowed_forms,
     extended_compatibility,
     machine_extension,
 )
@@ -58,7 +56,7 @@ def program_sha256():
     return digest.hexdigest()
 
 
-def verification(source, output, options):
+def verification(source, output, options, stab_percent):
     opts = sorted(DEFAULT if options is None else options)
     source_hash = file_sha256(source)
     output_hash = file_sha256(output)
@@ -68,6 +66,7 @@ def verification(source, output, options):
         "program_sha256": code_hash,
         "source_sha256": source_hash,
         "options": opts,
+        "stab_percent": stab_percent if "moves" in opts else None,
     }
     config_hash = hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -79,6 +78,7 @@ def verification(source, output, options):
         "SHA-256 de ROM original: " + source_hash,
         "SHA-256 de ROM generada: " + output_hash,
         "Opciones: " + ", ".join(opts),
+        *([f"STAB target: {stab_percent}%"] if "moves" in opts else []),
         "El código de configuración no incluye la semilla. Comparar entre participantes; cada ROM tiene su propia huella.",
         "Huella de integridad y configuración; no prueba antifraude.",
     ]
@@ -150,11 +150,6 @@ def detailed_log(source, output, seed, options, summary):
         def ab(a, k):
             return m[a + 24 + k] | ((u16(m, a + 12 + k * 2) >> 14) << 8)
 
-        extra_records = (
-            set(allowed_forms(m, pe, le).values())
-            if options & {"forms", "forms_extended"}
-            else set()
-        )
         records = [
             s
             for s, (a, b) in enumerate(pe)
@@ -163,7 +158,7 @@ def detailed_log(source, output, seed, options, summary):
             and all(m[a : a + 6])
             and ab(a, 0) > 0
             and le[s][1] - le[s][0] > 4
-            and (s in NAMES or s >= 1086 or s in extra_records)
+            and (s in NAMES or s >= 1086)
         ]
         # Read actual machine tables in the final ARM9, including unmodified machines.
         aa, _, rr, nn = struct.unpack_from("<4I", m, 0x20)
@@ -184,9 +179,6 @@ def detailed_log(source, output, seed, options, summary):
             f"MT{i+1:02}" if i < 92 else f"MO{i-91:02}" if i < 98 else f"MT{i-5:02}"
             for i in range(101)
         ]
-        td = overlay_info(m, 36)[5]
-        tp = 0x51538
-        tut = [u32(td, tp + 12 * i) for i in range(60)]
         # Improve the old audit lines without removing their counts or warnings.
         readable = []
         for line in summary:
@@ -296,30 +288,6 @@ def detailed_log(source, output, seed, options, summary):
             if m[ea + 153 * stride + s // 8] & (1 << (s % 8)):
                 permissions.append(f"MO07 {move(431)}")
             lines.append(f"{s:04} {species(s)}: " + ", ".join(permissions))
-        section("Tutores de movimientos")
-        for i, q in enumerate(tut):
-            cost, slot = struct.unpack_from("<II", td, tp + i * 12 + 4)
-            lines.append(
-                f"Tutor {i+1:02}: {move(q)} | coste {cost} fragmentos | posición original {slot}"
-            )
-        section("Compatibilidad de tutores (solo permisos positivos)")
-        tutorflags = [
-            (start + i, 60 + 4 * group + i // 8, 1 << (i % 8))
-            for group, (start, count) in enumerate(
-                ((13, 15), (43, 17), (0, 13), (28, 15))
-            )
-            for i in range(count)
-        ]
-        for s in records:
-            a, b = pe[s]
-            lines.append(
-                f"{s:04} {species(s)}: "
-                + ", ".join(
-                    f"{i+1:02} {move(tut[i])}"
-                    for i, pos, mask in tutorflags
-                    if m[a + pos] & mask
-                )
-            )
         section("Equipos de entrenadores")
         meta = narc(m, *profile.TRAINER_METADATA)
         teams = narc(m, *profile.TRAINER_TEAMS)
@@ -476,25 +444,6 @@ def detailed_log(source, output, seed, options, summary):
                                 f"  {slot+1:2}. {species(s,form):25} Nv. {m[q+2]}–{m[q+3]}"
                             )
                     p += n * 4
-        section("Intercambios NPC")
-        tr = narc(m, *profile.NPC_TRADES)
-        tro = narc(original, *profile.NPC_TRADES)
-        for i, ((a, b), (x, y)) in enumerate(zip(tr, tro)):
-            s = u32(m, a + 4)
-            req = u32(m, a + 0x5C)
-            old = u32(original, x + 4)
-            if s not in NAMES:
-                continue
-            free = i < 24 or (
-                "trades" in options
-                and i in (24, 26, 27, 28, 31, 32, 33, 34)
-                and old != s
-            )
-            lines.append(
-                f"#{i}: Entregas "
-                + ("cualquier Pokémon" if free else species(req))
-                + f" | Recibes {species(s,u32(m,a+8))} (original: {species(old,u32(original,x+8))})"
-            )
         section("Objetos del suelo y ocultos")
         sc0 = narc(original, *profile.EVENT_SCRIPTS)
         for idx, command, var, expected in [
@@ -556,8 +505,8 @@ def detailed_log(source, output, seed, options, summary):
         return lines
 
 
-def write_reports(source, output, seed, options, summary, spoilers):
-    check_lines = verification(source, output, options)
+def write_reports(source, output, seed, options, summary, spoilers, stab_percent):
+    check_lines = verification(source, output, options, stab_percent)
     reports = {}
     if spoilers:
         try:

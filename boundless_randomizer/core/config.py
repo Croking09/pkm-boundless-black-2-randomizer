@@ -1,80 +1,59 @@
-"""Supported randomization options and their dependencies."""
+"""Randomlocke options and their required internal patches."""
 
-from boundless_randomizer.core.errors import require
+from collections.abc import Iterable
 
-VERSION = "0.9.4 RC3"
+from .errors import require
+
+VERSION = "1.0"
+DEFAULT_STAB_PERCENT = 50
 OPTIONS = {
-    "wild": "Random wild encounters (1,025 species)",
-    "forms": "Regional and alternate wild forms",
-    "forms_extended": "Alternate forms in teams, gifts, and trades",
-    "events_new": "Additional static encounters (experimental)",
-    "warp": "Warp Ride and Ultra Beasts (experimental)",
-    "secrets": "Secret shinies and special Pikachu (experimental)",
-    "gifts_special": "Special gifts: Kubfu and Eternal Flower Floette (experimental)",
-    "moves": "Random level-up moves (40% strong attacks)",
-    "four": "Four moves at level 1",
-    "abilities": "Random abilities with two distinct standard slots",
-    "trainers": "Random trainer teams, evolved from level 37",
-    "megas": "Random Mega Pokémon with matching Mega Stones",
-    "starters": "Starters with two evolutions (experimental)",
-    "items": "Random wild held items",
-    "shops": "Random special shops, excluding mail and berries",
+    "starters": "Random starters with three starting moves",
+    "wild": "Random wild encounters by zone and similar BST",
+    "catch_all": "Catch 'Em All coverage",
+    "gifts": "Random gifts and fossils with similar BST",
+    "statics": "Random static encounters with similar BST",
+    "events_new": "Random event encounters with similar BST",
     "field": "Random ground and hidden items",
-    "compat": "Random TM compatibility and all seven HMs",
-    "starters_new": "Include Gen 6–9 starters",
-    "statics": "Verified statics and Hidden Grotto encounters",
-    "gifts": "Verified gifts, Eggs, and fossils (experimental)",
-    "trades": "NPC trades: random reward, accepts any Pokémon",
-    "tms": "Random TM moves, keep HMs (experimental)",
-    "tms_extended": "Same-type random moves for TMs 96–119",
-    "tutors": "Random shard tutor moves",
-    "tutorcompat": "Random tutor compatibility",
-    "pickup": "Random Pickup items",
-    "prices": "Rebalance special shop prices",
-    "seasons": "Use the same wild encounters in every season",
-    "sanity": "Match compatibility to level-up moves",
-    "inherit": "Inherit TM and tutor compatibility on evolution",
-    "fieldmoves": "Keep field moves in TMs and tutors",
-    "shopban": "Exclude regular shop items from special shops",
-    "trainers_extended": "Include original forms and expanded trainer items",
-    "paradox": "Randomize protected Paradox abilities (experimental)",
-    "statics_extended": "Regis, Regigigas, Latias, and Latios (experimental)",
+    "shops": "Random secondary shop stock and balanced prices",
+    "moves": "Random progressive level-up moves",
+    "abilities": "Random abilities per Pokémon",
+    "tms": "Random TM moves",
+    "compat": "Random TM compatibility",
+    "trainers": "Random trainers with similar BST and Mega Stones only",
 }
 DEFAULT = frozenset({"wild"})
-CODE_PATCH_OPTIONS = frozenset(
-    {"starters", "starters_new", "tms", "tms_extended", "tutors", "pickup"}
-)
+CODE_PATCH_OPTIONS = frozenset({"starters", "tms"})
+
+# These subpatches are part of the corresponding feature in the interface.
+_REQUIRED_PATCHES = {
+    "starters": {"starters_new"},
+    "gifts": {"gifts_special"},
+    "statics": {"statics_extended"},
+    "events_new": {"warp", "secrets"},
+    "shops": {"shopban", "prices"},
+    "tms": {"tms_extended"},
+    "trainers": {"megas"},
+}
 
 
-def normalize_options(options):
-    options = set(DEFAULT if options is None else options)
-    require(options <= set(OPTIONS), "Opción desconocida")
+def normalize_options(options: Iterable[str] | None) -> set[str]:
+    selected = set(DEFAULT if options is None else options)
+    require(selected <= OPTIONS.keys(), "Unknown randomizer option.")
     require(
-        "tms_extended" not in options or "tms" in options,
-        "Activa MT originales para randomizar MT96-119",
+        "catch_all" not in selected
+        or selected & {"wild", "gifts", "statics", "events_new"},
+        "Catch 'Em All requires wild encounters, gifts, statics, or events.",
     )
+    return selected
+
+
+def expand_options(options: set[str]) -> set[str]:
+    return options.union(*(_REQUIRED_PATCHES.get(option, set()) for option in options))
+
+
+def validate_stab_percent(value: int) -> int:
     require(
-        "four" not in options or "moves" in options,
-        "Activa ataques para cuatro iniciales",
+        type(value) is int and 0 <= value <= 100,
+        "STAB must be an integer from 0 to 100.",
     )
-    require(
-        "starters_new" not in options or "starters" in options,
-        "Activa iniciales para incluir Gen 6-9",
-    )
-    require(
-        "prices" not in options or "shops" in options,
-        "Activa tiendas para equilibrar precios",
-    )
-    require(
-        "trainers_extended" not in options or "trainers" in options,
-        "Activa entrenadores para incluir huecos ampliados",
-    )
-    require(
-        "paradox" not in options or "abilities" in options,
-        "Activa habilidades para incluir paradojas",
-    )
-    require(
-        "statics_extended" not in options or "statics" in options,
-        "Activa estáticos para incluir encuentros especiales",
-    )
-    return options
+    return value

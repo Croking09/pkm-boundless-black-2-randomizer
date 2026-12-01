@@ -13,7 +13,7 @@ from .options_panel import OptionsPanel
 
 ROM_FILE_TYPES = [("Nintendo DS ROM", "*.nds")]
 PRESET_FILE_TYPES = [("Boundless preset", "*.json")]
-SaveRom = Callable[[str, str, str, set[str], bool], list[str]]
+SaveRom = Callable[[str, str, str, set[str], bool, int], list[str]]
 
 
 class RandomizerWindow(ttk.Frame):
@@ -39,7 +39,9 @@ class RandomizerWindow(ttk.Frame):
             text=f"Boundless Randomizer v{VERSION}",
             font=("Segoe UI", 22, "bold"),
         ).pack(anchor="w")
-        ttk.Label(self, text="Black 2 v1.0.6").pack(anchor="w", pady=(0, 12))
+        ttk.Label(self, text="Boundless Black 2 v1.0.6 / v1.0.8").pack(
+            anchor="w", pady=(0, 12)
+        )
 
         source_row = ttk.Frame(self)
         source_row.pack(fill="x")
@@ -119,6 +121,7 @@ class RandomizerWindow(ttk.Frame):
                 self._seed.get().strip(),
                 self._options_panel.selection(),
                 full_log,
+                self._options_panel.stab_percent(),
             )
         except Exception as error:
             self._status.set("ROM generation failed.")
@@ -143,12 +146,13 @@ class RandomizerWindow(ttk.Frame):
             return
 
         try:
-            options, seed = load_preset(path)
+            options, seed, stab_percent = load_preset(path)
         except (OSError, ValueError) as error:
             self._show_error(str(error))
             return
 
         self._options_panel.apply_selection(options)
+        self._options_panel.apply_stab_percent(stab_percent)
         if seed and messagebox.askyesno(
             "Import seed",
             "Import the seed from this preset?",
@@ -168,7 +172,12 @@ class RandomizerWindow(ttk.Frame):
             return
 
         try:
-            save_preset(path, self._options_panel.selection(), self._seed.get().strip())
+            save_preset(
+                path,
+                self._options_panel.selection(),
+                self._seed.get().strip(),
+                self._options_panel.stab_percent(),
+            )
         except (OSError, ValueError) as error:
             self._show_error(str(error))
             return

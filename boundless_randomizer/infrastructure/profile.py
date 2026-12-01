@@ -1,4 +1,4 @@
-"""Catalog and binary signatures for Boundless Black 2 v1.0.6."""
+"""Catalog and binary signatures for Boundless Black 2 v1.0.6 and v1.0.8."""
 
 import re
 import struct
@@ -1865,3 +1865,74 @@ def form_name(s, f=0):
     return NAMES.get(s, str(s)) + (
         f' [{FORM_LABELS.get((s,f), "forma "+str(f))}]' if f else ""
     )
+
+
+# Legendary, mythical, Ultra Beast, and other restricted species IDs.
+RESTRICTED_SPECIES = (
+    {144, 145, 146, 150, 151, 243, 244, 245, 249, 250, 251}
+    | set(range(377, 387))
+    | set(range(480, 495))
+    | set(range(638, 650))
+    | set(range(1055, 1065))
+    | set(range(1072, 1078))
+    | {1079, 1080, 1082, 1083}
+    | {
+        959,
+        960,
+        961,
+        962,
+        965,
+        966,
+        967,
+        968,
+        969,
+        970,
+        971,
+        972,
+        974,
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1006,
+        1007,
+        1008,
+        1012,
+        1013,
+        1014,
+        1015,
+        1016,
+        1017,
+        1018,
+        1021,
+        1029,
+        1030,
+        1032,
+        1037,
+        1038,
+        1039,
+        1040,
+        1041,
+        1042,
+        1043,
+        1044,
+        1045,
+        1046,
+        1047,
+        1048,
+        1051,
+        1052,
+        1053,
+        1054,
+        1065,
+        1066,
+        1069,
+        1070,
+        1071,
+        1078,
+        1081,
+        1084,
+        1085,
+    }
+)

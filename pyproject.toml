@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "boundless-black-2-randomizer"
-version = "0.9.4rc3"
-description = "Randomizer for Boundless Black 2 v1.0.6"
+version = "1.0"
+description = "Randomizer for Boundless Black 2"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []

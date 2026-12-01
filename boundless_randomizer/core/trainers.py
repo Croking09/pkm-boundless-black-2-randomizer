@@ -1,11 +1,6 @@
 """Level and moveset rules for trainer teams."""
 
-from collections.abc import Callable, Collection, Sequence
-
-EARLY_LEVEL = 20
-EVOLVED_LEVEL = 37
-LEGENDARY_MIN_LEVEL = 30
-LEGENDARY_TEAM_DIVISOR = 5
+from collections.abc import Collection, Sequence
 
 
 def moves_at_level(
@@ -29,21 +24,3 @@ def moves_at_level(
         if most_recent_offensive is not None:
             selected = [most_recent_offensive, *selected[-3:]]
     return selected + [0] * (4 - len(selected))
-
-
-def trainer_candidates(
-    base: list[int],
-    safe_early: list[int],
-    evolved: Collection[int],
-    level: int,
-    custom_moves: bool,
-    moves_at: Callable[[int, int], list[int]],
-) -> list[int]:
-    candidates = base if level >= EARLY_LEVEL else safe_early
-    if level >= EVOLVED_LEVEL:
-        candidates = [species for species in candidates if species in evolved]
-    if custom_moves:
-        candidates = [
-            species for species in candidates if any(moves_at(species, level))
-        ]
-    return candidates

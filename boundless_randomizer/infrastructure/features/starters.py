@@ -15,7 +15,9 @@ from boundless_randomizer.infrastructure.graphics import (
 )
 
 
-def randomize_starters(ability, base, log, m, options, pe, put, rng, targets, write):
+def randomize_starters(
+    ability, base, log, m, options, pe, put, rng, targets, write
+) -> list[int]:
     sc = narc(m, *profile.EVENT_SCRIPTS)
     a, b = sc[854]
     script = m[a:b]
@@ -91,3 +93,4 @@ def randomize_starters(ability, base, log, m, options, pe, put, rng, targets, wr
     log.append(
         f"Iniciales disponibles: {candidate_count} (Gen 1-9 si ampliación activa); entrega, sprite, paletas, texto y grito; no se adapta el rival al inicial."
     )
+    return chosen

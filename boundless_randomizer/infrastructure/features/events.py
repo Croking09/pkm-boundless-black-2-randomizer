@@ -2,6 +2,7 @@
 
 import hashlib
 import struct
+from boundless_randomizer.core.encounters import SpeciesSelector
 from boundless_randomizer.infrastructure import profile
 from boundless_randomizer.core.errors import require
 from boundless_randomizer.infrastructure.nds import narc, u16
@@ -24,7 +25,20 @@ from boundless_randomizer.infrastructure.profile import (
 )
 
 
-def randomize_statics(ability, base, bs, log, m, options, pe, put, rng, targets, write):
+def randomize_statics(
+    ability,
+    base,
+    bs,
+    log,
+    m,
+    options,
+    pe,
+    put,
+    rng,
+    targets,
+    write,
+    selector: SpeciesSelector,
+) -> None:
     sc = narc(m, *profile.EVENT_SCRIPTS)
     r = rng("statics")
     done = 0
@@ -48,9 +62,9 @@ def randomize_statics(ability, base, bs, log, m, options, pe, put, rng, targets,
             candidates = [
                 s for s in candidates if s not in {t for z in base for t in targets(z)}
             ]
-        new = r.choice(candidates)
         if old in (133, 440, 129):
-            continue  # Consume the legacy draw to preserve grotto seeds.
+            continue
+        new = selector.choose(old, candidates, r)
         for i, off in refs:
             put(sc[i][0] + off, new)
         log.append(f"Estático {NAMES[old]} -> {NAMES[new]} ({len(refs)} referencias)")
@@ -82,8 +96,9 @@ def randomize_statics(ability, base, bs, log, m, options, pe, put, rng, targets,
             and s not in (292, 643, 644, 646)
             and 25 not in [ability(pe[s][0], k) for k in range(3)]
         ]
-        selected = rx.sample(ec, len(EXTRA_STATIC_REFS))
-        for (old, refs), new in zip(EXTRA_STATIC_REFS.items(), selected):
+        for old, refs in EXTRA_STATIC_REFS.items():
+            new = selector.choose(old, ec, rx)
+            ec.remove(new)
             for i, off in refs:
                 put(sc[i][0] + off, new)
             log.append(
@@ -146,16 +161,11 @@ def randomize_statics(ability, base, bs, log, m, options, pe, put, rng, targets,
         for version in range(2):
             for rarity in range(3):
                 p = a + version * 78 + rarity * 26
-                groupmap = {}
                 for j in range(4):
                     old = u16(m, p + j * 2)
-                    form = m[p + 20 + j]
                     if old not in bs or not 1 <= m[p + 12 + j] <= m[p + 8 + j] <= 103:
                         continue
-                    key = (old, form)
-                    if key not in groupmap:
-                        groupmap[key] = r.choice([x for x in allowed if x != old])
-                    new = groupmap[key]
+                    new = selector.choose(old, allowed, r)
                     put(p + j * 2, new)
                     write(p + 20 + j, b"\0")
                     gslots += 1
@@ -164,7 +174,9 @@ def randomize_statics(ability, base, bs, log, m, options, pe, put, rng, targets,
     )
 
 
-def randomize_gifts(ability, base, form_pool, log, m, pe, put, rng, targets):
+def randomize_gifts(
+    ability, base, log, m, pe, put, rng, targets, selector: SpeciesSelector
+) -> None:
     sc = narc(m, *profile.EVENT_SCRIPTS)
     rg = rng("gifts")
     done = 0
@@ -197,16 +209,11 @@ def randomize_gifts(ability, base, form_pool, log, m, pe, put, rng, targets):
         candidates = [
             s for s in giftpool if s != old and (not egg or s not in evolved_from)
         ]
-        new = rg.choice(candidates)
+        new = selector.choose(old, candidates, rg)
         f = 0
         direct = all(
             u16(m, sc[i][0] + off - 4) in (0x10C, 0x10E, 0x10F) for i, off in refs
         )
-        if form_pool and direct:
-            rf = rng("gift_form:" + name)
-            choices = [(z, ff) for z, ff in form_pool if z in candidates]
-            if choices and rf.randrange(len(candidates) + len(choices)) < len(choices):
-                new, f = rf.choice(choices)
         for i, off in refs:
             put(sc[i][0] + off, new)
             if direct:
@@ -224,7 +231,9 @@ def randomize_gifts(ability, base, form_pool, log, m, pe, put, rng, targets):
     )
 
 
-def randomize_extra_events(ability, base, form_pool, log, m, options, pe, put, rng):
+def randomize_extra_events(
+    ability, base, log, m, options, pe, put, rng, selector: SpeciesSelector
+) -> None:
     sc = narc(m, *profile.EVENT_SCRIPTS)
     safe = [
         s
@@ -248,11 +257,8 @@ def randomize_extra_events(ability, base, form_pool, log, m, options, pe, put, r
             require(u16(m, a + off) == old, "Referencia de especie incompatible")
             put(a + off, new)
 
-    def event_choice(old, tag, allow_form=False):
-        pool = [(s, 0) for s in safe if s != old]
-        if allow_form:
-            pool += [(s, f) for s, f in form_pool if s in safe and s != old]
-        return rng(tag).choice(pool)
+    def event_choice(old, tag):
+        return selector.choose(old, safe, rng(tag)), 0
 
     ubmap = {}
     if "warp" in options:
@@ -274,7 +280,7 @@ def randomize_extra_events(ability, base, form_pool, log, m, options, pe, put, r
         for j, (s, flag, aux) in enumerate(WARP_ORIGINAL):
             key = (s, flag)
             if key not in wm:
-                wm[key] = rw.choice([z for z in safe if z != s])
+                wm[key] = selector.choose(s, safe, rw)
             new = wm[key]
             put(a + 53888 + j * 6, new)
             grade = (
@@ -283,10 +289,10 @@ def randomize_extra_events(ability, base, form_pool, log, m, options, pe, put, r
             log.append(
                 f"Warp Ride grado {grade}, hueco {j+1}: {NAMES[s]} -> {NAMES[new]}"
             )
-        chosen = rw.sample(
-            [s for s in safe if s not in {x[0] for x in UB_ORIGINAL}], len(UB_ORIGINAL)
-        )
-        for j, ((s, flag, var), new) in enumerate(zip(UB_ORIGINAL, chosen)):
+        candidates = set(safe)
+        for j, (s, flag, var) in enumerate(UB_ORIGINAL):
+            new = selector.choose(s, candidates, rw)
+            candidates.remove(new)
             ubmap[s] = new
             put(a + 10004 + j * 6, new)
             log.append(
@@ -309,7 +315,7 @@ def randomize_extra_events(ability, base, form_pool, log, m, options, pe, put, r
                 groups[key] = (
                     (ubmap[s], 0)
                     if s in ubmap
-                    else event_choice(s, "event:" + str(key), op == 0x297)
+                    else event_choice(s, "event:" + str(key))
                 )
             new, f = groups[key]
             change_refs(sid, s, refs, new)
@@ -340,7 +346,7 @@ def randomize_extra_events(ability, base, form_pool, log, m, options, pe, put, r
         for sid, p, s, lv, refs, formrefs in SECRET_EVENTS:
             a, b = sc[sid]
             op = u16(m, a + p)
-            new, f = event_choice(s, "secret:" + str(sid), op == 0x297)
+            new, f = event_choice(s, "secret:" + str(sid))
             change_refs(sid, s, refs, new)
             for off in formrefs:
                 put(a + off, f if op == 0x297 and off == p + 6 else 0)
@@ -355,7 +361,7 @@ def randomize_extra_events(ability, base, form_pool, log, m, options, pe, put, r
                 not pikachu and "gifts_special" not in options
             ):
                 continue
-            new, f = event_choice(s, "special_gift:" + name, True)
+            new, f = event_choice(s, "special_gift:" + name)
             for sid, off in refs:
                 change_refs(sid, s, [off], new)
                 put(sc[sid][0] + off + 2, f)

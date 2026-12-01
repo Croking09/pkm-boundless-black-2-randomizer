@@ -30,6 +30,7 @@ def randomize_shops(log, m, options, put, rng):
         and u16(m, it[i][0]) > 0
         and labels.get(i, "???") not in ("???", "None")
     ]
+    replaceable = set(safe)
     regular = set(range(6, 32)) - {7, 10, 12, 17, 24}
     if "shopban" in options:
         ordinary = {u16(m, p) for a, b in shops[:6] for p in range(a, b, 2)}
@@ -53,14 +54,14 @@ def randomize_shops(log, m, options, put, rng):
         stock = {u16(m, p) for p in positions}
         for p in positions:
             old = u16(m, p)
-            if old in MAIL_ITEMS or (i in regular and old in safe):
+            if old in MAIL_ITEMS or (i in regular and old in replaceable):
                 price = u16(m, it[old][0])
                 choices = [
                     v
                     for v in safe
                     if price / 2 <= u16(m, it[v][0]) <= price * 2 and v not in stock
                 ]
-                if old in MAIL_ITEMS and not choices:
+                if not choices:
                     choices = [v for v in safe if v not in stock]
                 if not choices:
                     continue
@@ -87,7 +88,7 @@ def randomize_shops(log, m, options, put, rng):
         )
 
 
-def randomize_field_items(log, m, put, rng):
+def randomize_field_items(log, m, put, rng) -> None:
     labels = item_labels(m)
     sc = narc(m, *profile.EVENT_SCRIPTS)
     it = narc(m, *profile.ITEM_DATA)

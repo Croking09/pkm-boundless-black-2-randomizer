@@ -2,22 +2,63 @@
 
 import struct
 from boundless_randomizer.infrastructure import profile
-from boundless_randomizer.core.learnsets import shuffle_learnsets
+from boundless_randomizer.core.learnsets import (
+    Move,
+    progressive_learnset,
+    starter_learnset,
+)
 from boundless_randomizer.core.errors import require
-from boundless_randomizer.infrastructure.nds import u32
+from boundless_randomizer.infrastructure.nds import u16, u32
 
 
-def randomize_learnsets(
-    good, le, log, m, move_lists, options, pool, records, rng, write
-):
-    count, four, expanded = shuffle_learnsets(
-        move_lists,
-        records,
-        pool,
-        good,
-        "four" in options,
-        rng("moves"),
-    )
+def update_learnsets(
+    le,
+    log,
+    m,
+    move_lists,
+    options,
+    pool,
+    records,
+    rng,
+    write,
+    pe,
+    ev,
+    mv,
+    starters,
+    stab_percent,
+) -> None:
+    moves = {
+        move: Move(
+            m[start], m[start + 2], m[start + 3] if m[start + 2] in (1, 2) else 0
+        )
+        for move in pool
+        for start, _ in (mv[move],)
+    }
+    if "moves" in options:
+        random = rng("progressive_moves")
+        for species in records:
+            start, _ = pe[species]
+            evolution_start, evolution_end = ev[species]
+            protected = {
+                u16(m, offset + 2)
+                for offset in range(evolution_start, evolution_end, 6)
+                if u16(m, offset)
+            }
+            move_lists[species] = progressive_learnset(
+                move_lists[species],
+                moves,
+                (m[start + 6], m[start + 7]),
+                protected,
+                stab_percent,
+                random,
+            )
+        log.append(
+            f"Randomized {len(records)} learnsets at their original levels; target STAB: {stab_percent}%."
+        )
+    for starter in starters:
+        move_lists[starter] = starter_learnset(
+            move_lists[starter], moves, rng(f"starter_moves:{starter}")
+        )
     # Rebuild NARC, sharing identical entries. All offsets refer to complete records.
     # Identical empty entries recover space; no Pokemon data discarded.
     fat0 = u32(m, 0x48)
@@ -57,14 +98,4 @@ def randomize_learnsets(
     )
     write(a0, archive)
     write(fp + 4, struct.pack("<I", a0 + len(archive)))
-    require(
-        (
-            all(sum(q != 0 and l == 1 for q, l in move_lists[i]) >= 4 for i in records)
-            if "four" in options
-            else True
-        ),
-        "Faltan cuatro ataques iniciales",
-    )
-    log.append(
-        f"Ataques aleatorios: {count}; pool {len(pool)}; cuatro ataques al nivel 1: {four}; tablas ampliadas: {expanded}; NARC {b0-a0} -> {len(archive)} bytes"
-    )
+    log.append(f"Level-up NARC: {b0 - a0} -> {len(archive)} bytes.")

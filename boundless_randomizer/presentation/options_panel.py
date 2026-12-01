@@ -4,24 +4,38 @@ import tkinter as tk
 from collections.abc import Collection
 from tkinter import ttk
 
-from boundless_randomizer.core.config import CODE_PATCH_OPTIONS, DEFAULT, OPTIONS
+from boundless_randomizer.core.config import (
+    CODE_PATCH_OPTIONS,
+    DEFAULT,
+    DEFAULT_STAB_PERCENT,
+    OPTIONS,
+    validate_stab_percent,
+)
 
 
 class OptionsPanel(ttk.LabelFrame):
     def __init__(self, parent: tk.Misc) -> None:
         super().__init__(parent, text="Options", padding=10)
         self._option_vars: dict[str, tk.BooleanVar] = {}
+        rows = (len(OPTIONS) + 2) // 3
         for index, (key, label) in enumerate(OPTIONS.items()):
             if key in CODE_PATCH_OPTIONS and "experimental" not in label:
                 label += " (experimental)"
             checked = tk.BooleanVar(master=self, value=key in DEFAULT)
             self._option_vars[key] = checked
             ttk.Checkbutton(self, text=label, variable=checked).grid(
-                row=index % 13, column=index // 13, sticky="w", pady=3, padx=(0, 16)
+                row=index % rows, column=index // rows, sticky="w", pady=3, padx=(0, 16)
             )
 
+        settings = ttk.Frame(self)
+        settings.grid(row=rows, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Label(settings, text="Level-up move STAB (%)").pack(side="left")
+        self._stab = tk.StringVar(master=self, value=str(DEFAULT_STAB_PERCENT))
+        ttk.Spinbox(settings, from_=0, to=100, width=5, textvariable=self._stab).pack(
+            side="left", padx=(8, 0)
+        )
         shortcuts = ttk.Frame(self)
-        shortcuts.grid(row=13, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        shortcuts.grid(row=rows + 1, column=0, columnspan=3, sticky="w", pady=(8, 0))
         ttk.Button(shortcuts, text="Clear all", command=self._clear).pack(side="left")
         ttk.Button(shortcuts, text="Wild only", command=self._restore_defaults).pack(
             side="left"
@@ -36,6 +50,15 @@ class OptionsPanel(ttk.LabelFrame):
     def apply_selection(self, options: Collection[str]) -> None:
         for key, checked in self._option_vars.items():
             checked.set(key in options)
+
+    def stab_percent(self) -> int:
+        try:
+            return validate_stab_percent(int(self._stab.get()))
+        except ValueError as error:
+            raise ValueError("STAB must be an integer from 0 to 100.") from error
+
+    def apply_stab_percent(self, value: int) -> None:
+        self._stab.set(str(validate_stab_percent(value)))
 
     def _clear(self) -> None:
         self.apply_selection(set())
