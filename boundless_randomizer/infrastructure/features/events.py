@@ -55,7 +55,11 @@ def randomize_statics(
         candidates = [
             s
             for s in base
-            if s != old and 25 not in [ability(pe[s][0], k) for k in range(3)]
+            if s != old
+            and (
+                s in profile.PARADOX_SPECIES
+                or 25 not in [ability(pe[s][0], k) for k in range(3)]
+            )
         ]
         # Egg or low level gifts use basic Pokémon to avoid invalid evolution-stage assumptions.
         if old == 440:
@@ -94,7 +98,10 @@ def randomize_statics(
             for s in base
             if s not in EXTRA_STATIC_REFS
             and s not in (292, 643, 644, 646)
-            and 25 not in [ability(pe[s][0], k) for k in range(3)]
+            and (
+                s in profile.PARADOX_SPECIES
+                or 25 not in [ability(pe[s][0], k) for k in range(3)]
+            )
         ]
         for old, refs in EXTRA_STATIC_REFS.items():
             new = selector.choose(old, ec, rx)
@@ -203,7 +210,11 @@ def randomize_gifts(
     giftpool = [
         s
         for s in base
-        if s != 292 and 25 not in [ability(pe[s][0], k) for k in range(3)]
+        if s != 292
+        and (
+            s in profile.PARADOX_SPECIES
+            or 25 not in [ability(pe[s][0], k) for k in range(3)]
+        )
     ]
     for name, old, refs, forms, egg in GIFT_GROUPS:
         candidates = [
@@ -239,7 +250,10 @@ def randomize_extra_events(
         s
         for s in base
         if s not in (292, 643, 644, 646)
-        and 25 not in [ability(pe[s][0], k) for k in range(3)]
+        and (
+            s in profile.PARADOX_SPECIES
+            or 25 not in [ability(pe[s][0], k) for k in range(3)]
+        )
     ]
 
     # Validate each exact original script to prevent edits at guessed offsets.

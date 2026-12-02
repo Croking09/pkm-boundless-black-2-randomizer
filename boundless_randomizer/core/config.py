@@ -6,7 +6,7 @@ from .errors import require
 
 VERSION = "1.0"
 DEFAULT_STAB_PERCENT = 50
-OPTIONS = {
+FEATURE_OPTIONS = {
     "starters": "Random starters with three starting moves",
     "wild": "Random wild encounters by zone and similar BST",
     "catch_all": "Catch 'Em All coverage",
@@ -21,6 +21,13 @@ OPTIONS = {
     "compat": "Random TM compatibility",
     "trainers": "Random trainers with similar BST and Mega Stones only",
 }
+SPECIES_OPTIONS = {
+    "include_legendary": "Include Legendary Pokémon",
+    "include_mythical": "Include Mythical Pokémon",
+    "include_ultra_beasts": "Include Ultra Beasts",
+    "include_paradox": "Include Paradox Pokémon",
+}
+OPTIONS = FEATURE_OPTIONS | SPECIES_OPTIONS
 DEFAULT = frozenset({"wild"})
 CODE_PATCH_OPTIONS = frozenset({"starters", "tms"})
 

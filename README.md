@@ -31,7 +31,7 @@ python -m boundless_randomizer
 | TMs and compatibility | Randomizes TM moves and TM compatibility independently. HM moves and compatibility are preserved. |
 | Trainers | Replaces team members with Pokémon of similar BST. Mega slots receive another Mega-capable Pokémon and its matching Mega Stone. Other held items are removed. |
 
-Legendary, mythical, Ultra Beast, and Paradox Pokémon are excluded from replacement pools. If a candidate pool has no close BST match, the randomizer uses the closest eligible alternatives. Scripted encounters outside the verified groups retain their original data.
+Use the four **Eligible Pokémon** checkboxes to include Legendary Pokémon, Mythical Pokémon, Ultra Beasts, or Paradox Pokémon independently. They are off by default. These settings apply to wild encounters, gifts, statics, events, trainers, and Catch 'Em All. Encounter-specific restrictions still apply. The starter pool stays unchanged. **All options (experimental)** selects the randomization features and retains your category choices. If a candidate pool has no close BST match, the randomizer uses the closest eligible alternatives. Scripted encounters outside the verified groups retain their original data.
 
 ### Level-up move STAB
 

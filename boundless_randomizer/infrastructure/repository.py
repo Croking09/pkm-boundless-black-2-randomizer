@@ -182,12 +182,29 @@ def plan_patch(
             for species, (start, end) in enumerate(pe)
             if end - start == 76
         }
-        eligible = set(base) - profile.RESTRICTED_SPECIES - {292}
+        starter_pool = set(base) - profile.RESTRICTED_SPECIES - {292}
+        allowed_categories = set().union(
+            *(
+                species
+                for option, species in profile.SPECIES_CATEGORIES.items()
+                if option in options
+            )
+        )
+        eligible = starter_pool | (set(base) & allowed_categories)
         selector = SpeciesSelector(stats, eligible, "catch_all" in options)
         starters = []
         if "starters" in options:
             starters = randomize_starters(
-                ability, sorted(eligible), log, m, options, pe, put, rng, targets, write
+                ability,
+                sorted(starter_pool),
+                log,
+                m,
+                options,
+                pe,
+                put,
+                rng,
+                targets,
+                write,
             )
         if "moves" in options or starters:
             update_learnsets(
